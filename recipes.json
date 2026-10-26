@@ -1063,6 +1063,140 @@
       "tags": [
         "soup"
       ]
+    },
+    {
+      "file": "creamy-white-chicken-chili.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "soup"
+      ]
+    },
+    {
+      "file": "chicken-tikka-masala.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": []
+    },
+    {
+      "file": "crispy-chicken-katsu-bowls-with-sriracha-mayo.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "salisbury-steak-with-mushroom-gravy.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "swedish-meatballs.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": []
+    },
+    {
+      "file": "mongolian-beef.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "baked-tonkatsu.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "cuban-sandwich.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "thai-style-pork-fried-rice.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick",
+        "one-pan"
+      ]
+    },
+    {
+      "file": "shrimp-scampi-with-pasta.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "pasta",
+        "quick"
+      ]
+    },
+    {
+      "file": "cajun-salmon-burgers.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "shrimp-and-grits.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "black-bean-burgers.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "black-bean-and-avocado-enchiladas.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "casserole"
+      ]
+    },
+    {
+      "file": "mushroom-stroganoff.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "pasta",
+        "quick"
+      ]
     }
   ]
 }

@@ -1197,6 +1197,142 @@
         "pasta",
         "quick"
       ]
+    },
+    {
+      "file": "baked-chicken-parmesan.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "garlic-butter-baked-chicken-thighs.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "chicken-burrito-bowl.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "mississippi-pot-roast.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "slow-cooker"
+      ]
+    },
+    {
+      "file": "beef-fajitas.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "beef-barbacoa.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "slow-cooker"
+      ]
+    },
+    {
+      "file": "pork-schnitzel.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "sheet-pan-pork-tenderloin-apples-sweet-potatoes.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "one-pan"
+      ]
+    },
+    {
+      "file": "slow-cooker-pork-chile-verde.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "slow-cooker"
+      ]
+    },
+    {
+      "file": "shrimp-fried-rice.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "garlicky-steamed-mussels.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "salmon-poke-bowl.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "cold",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "eggplant-parmesan.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "casserole"
+      ]
+    },
+    {
+      "file": "vegetable-lo-mein.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "quick",
+        "pasta"
+      ]
+    },
+    {
+      "file": "best-lentil-soup.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "soup"
+      ]
     }
   ]
 }

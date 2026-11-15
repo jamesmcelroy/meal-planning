@@ -1333,6 +1333,277 @@
       "tags": [
         "soup"
       ]
+    },
+    {
+      "file": "chicken-francese.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "baked-general-tsos-chicken.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "grilled-jerk-chicken-drumsticks.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "grill"
+      ]
+    },
+    {
+      "file": "slow-cooker-beef-stew.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "slow-cooker"
+      ]
+    },
+    {
+      "file": "grilled-beef-kabobs.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "grill"
+      ]
+    },
+    {
+      "file": "skillet-pepper-steak-with-red-wine-sauce.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "kielbasa-and-cabbage-skillet.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "one-pan",
+        "quick"
+      ]
+    },
+    {
+      "file": "honey-garlic-pork-chops.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick",
+        "one-pan"
+      ]
+    },
+    {
+      "file": "slow-cooker-pulled-pork.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "slow-cooker"
+      ]
+    },
+    {
+      "file": "miso-butter-salmon.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "shrimp-pad-thai.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick",
+        "pasta"
+      ]
+    },
+    {
+      "file": "creamy-fish-chowder.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "soup"
+      ]
+    },
+    {
+      "file": "paneer-tikka-masala.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": []
+    },
+    {
+      "file": "broccoli-cheddar-soup.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "soup"
+      ]
+    },
+    {
+      "file": "spinach-ricotta-stuffed-shells.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "casserole",
+        "pasta"
+      ]
+    },
+    {
+      "file": "chicken-paprikash.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "baked-buffalo-chicken-tenders.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "huli-huli-chicken-thighs.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "grill"
+      ]
+    },
+    {
+      "file": "french-dip-sandwiches.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "beef-enchiladas.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "casserole"
+      ]
+    },
+    {
+      "file": "beef-tostadas.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "char-siu-pork.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": []
+    },
+    {
+      "file": "crispy-pork-ramen.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "slow-cooker",
+        "soup"
+      ]
+    },
+    {
+      "file": "oven-baked-bbq-ribs.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": []
+    },
+    {
+      "file": "sheet-pan-roasted-seafood.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "one-pan"
+      ]
+    },
+    {
+      "file": "seared-tuna-with-avocado-soy-ginger-lime.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "shortcut-cioppino.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "soup",
+        "quick"
+      ]
+    },
+    {
+      "file": "curried-lentils.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "poor-mans-burrito-bowls.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "baked-feta-pasta.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "pasta",
+        "quick"
+      ]
     }
   ]
 }

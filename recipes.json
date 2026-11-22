@@ -1604,6 +1604,144 @@
         "pasta",
         "quick"
       ]
+    },
+    {
+      "file": "chicken-adobo.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": []
+    },
+    {
+      "file": "honey-mustard-chicken-thighs.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "one-pan"
+      ]
+    },
+    {
+      "file": "thai-basil-chicken.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "teriyaki-beef-stir-fry.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick",
+        "stir-fry"
+      ]
+    },
+    {
+      "file": "ground-beef-bibimbap.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick",
+        "one-pan"
+      ]
+    },
+    {
+      "file": "korean-bbq-short-ribs.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "grill"
+      ]
+    },
+    {
+      "file": "tacos-al-pastor-with-pineapple-salsa.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "vietnamese-grilled-pork-chops.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "grill"
+      ]
+    },
+    {
+      "file": "spicy-pork-bulgogi.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick",
+        "grill"
+      ]
+    },
+    {
+      "file": "blackened-mahi-mahi.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "shrimp-boil.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "coconut-curry-mussels.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "soup",
+        "quick"
+      ]
+    },
+    {
+      "file": "mujadara.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "one-pan"
+      ]
+    },
+    {
+      "file": "vegetarian-pad-thai.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "quick",
+        "pasta"
+      ]
+    },
+    {
+      "file": "butternut-squash-risotto.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "one-pan"
+      ]
     }
   ]
 }

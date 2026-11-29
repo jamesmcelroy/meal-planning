@@ -1742,6 +1742,144 @@
       "tags": [
         "one-pan"
       ]
+    },
+    {
+      "file": "butter-chicken.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "skillet-chicken-pot-pie.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "one-pan"
+      ]
+    },
+    {
+      "file": "chicken-satay-skewers.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "grill"
+      ]
+    },
+    {
+      "file": "weeknight-shepherds-pie.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "casserole"
+      ]
+    },
+    {
+      "file": "keema-curry-ground-beef-and-peas.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "quick-beef-pho.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "soup",
+        "quick"
+      ]
+    },
+    {
+      "file": "jerk-pork-chops.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "grill",
+        "quick"
+      ]
+    },
+    {
+      "file": "moo-shu-pork.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "pork-ragu-with-pappardelle.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "pasta"
+      ]
+    },
+    {
+      "file": "shrimp-ceviche.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "cold",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "linguine-alle-vongole.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "pasta",
+        "quick"
+      ]
+    },
+    {
+      "file": "pan-seared-halibut-lemon-caper-sauce.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "vegetable-korma.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": []
+    },
+    {
+      "file": "caprese-pasta-salad.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "cold",
+      "tags": [
+        "salad",
+        "pasta",
+        "quick"
+      ]
+    },
+    {
+      "file": "quinoa-stuffed-bell-peppers.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "casserole"
+      ]
     }
   ]
 }

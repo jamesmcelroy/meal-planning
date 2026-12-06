@@ -1880,6 +1880,146 @@
       "tags": [
         "casserole"
       ]
+    },
+    {
+      "file": "teriyaki-chicken-thighs.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "chicken-enchiladas-verde.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "casserole"
+      ]
+    },
+    {
+      "file": "chicken-milanese.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "beef-satay-skewers.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "classic-beef-and-broccoli.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick",
+        "stir-fry"
+      ]
+    },
+    {
+      "file": "cuban-picadillo.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "one-pan",
+        "quick"
+      ]
+    },
+    {
+      "file": "ginger-pork-shogayaki.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "smothered-pork-chops.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "one-pan",
+        "quick"
+      ]
+    },
+    {
+      "file": "cochinita-pibil.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "slow-cooker"
+      ]
+    },
+    {
+      "file": "shrimp-and-chorizo-paella.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "one-pan"
+      ]
+    },
+    {
+      "file": "shrimp-etouffee.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "one-pan"
+      ]
+    },
+    {
+      "file": "baked-cod-with-chickpeas.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "one-pan",
+        "quick"
+      ]
+    },
+    {
+      "file": "chana-masala.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "miso-glazed-eggplant.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "sheet-pan-portobello-fajitas.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "one-pan",
+        "quick"
+      ]
     }
   ]
 }

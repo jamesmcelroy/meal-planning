@@ -12,6 +12,38 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dinners">
 <meta name="theme-color" content="#f2f2f7">
+<script>
+// Appearance: "light", "dark" or "system" (default). Applied before the page
+// paints so there's no flash of the wrong theme. Saved per device.
+(function(){
+  var THEME_KEY = "familyDinners.theme";
+  function apply(choice){
+    var root = document.documentElement;
+    if (choice === "light" || choice === "dark") root.setAttribute("data-theme", choice);
+    else root.removeAttribute("data-theme");
+    var dark = choice === "dark" || (choice !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#1c1c1e" : "#f2f2f7");
+    document.querySelectorAll("[data-theme-choice]").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-theme-choice") === choice ? "true" : "false");
+    });
+  }
+  var saved = "system";
+  try { saved = localStorage.getItem(THEME_KEY) || "system"; } catch(e) {}
+  apply(saved);
+  document.addEventListener("DOMContentLoaded", function(){
+    apply(saved);
+    document.addEventListener("click", function(e){
+      var b = e.target.closest && e.target.closest("[data-theme-choice]");
+      if (!b) return;
+      saved = b.getAttribute("data-theme-choice");
+      try { localStorage.setItem(THEME_KEY, saved); } catch(err) {}
+      apply(saved);
+    });
+    if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function(){ apply(saved); });
+  });
+})();
+</script>
 <meta name="color-scheme" content="light dark">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 
@@ -31,6 +63,11 @@
     --accent-yellow:#ffcc00; --accent-mint:#00c7be; --accent-teal:#30b0c7; --accent-cyan:#32ade6;
     --accent-indigo:#5856d6; --accent-purple:#af52de; --accent-pink:#ff2d55; --accent-brown:#a2845e;
     --shadow-raised:0px 2px 12px rgba(0,0,0,0.12); --shadow-modal:0px 8px 30px rgba(0,0,0,0.2);
+    /* HIG Foundations contrast tokens (from the design system's tokens.css), used by the SegmentedControl */
+    --label-secondary-aa:#6c6c70; --accent-blue-aa:#0062cc; --fill-selected-aa:#4a6f96; --label-on-selected-aa:#ffffff;
+    --accent-fill-aa:#0062cc; --shadow-modal-web:0px 20px 25px rgba(0,0,0,0.1), 0px 8px 10px rgba(0,0,0,0.08);
+    --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-11:44px;
+    --radius-sm-web:8px; --radius-md-web:10px; --radius-lg-web:12px; --radius-xl-web:16px; --radius-full:9999px;
     --font-display:-apple-system,'SF Pro Display',system-ui,sans-serif;
     --font-text:-apple-system,'SF Pro Text',system-ui,sans-serif;
   }
@@ -44,6 +81,7 @@
       --accent-yellow:#ffd60a; --accent-mint:#63e6e2; --accent-teal:#40cbe0; --accent-cyan:#64d2ff;
       --accent-indigo:#5e5ce6; --accent-purple:#bf5af2; --accent-pink:#ff375f; --accent-brown:#ac8e68;
       --shadow-raised:0px 2px 12px rgba(0,0,0,0.4); --shadow-modal:0px 8px 30px rgba(0,0,0,0.55);
+      --label-secondary-aa:#a1a1a8; --accent-blue-aa:#4da3ff; --fill-selected-aa:#7fa3c8; --label-on-selected-aa:#000000; --accent-fill-aa:#0a6fe0; --shadow-modal-web:0px 20px 25px rgba(0,0,0,0.5), 0px 8px 10px rgba(0,0,0,0.4);
     }
   }
   :root[data-theme="dark"]{
@@ -55,6 +93,7 @@
     --accent-yellow:#ffd60a; --accent-mint:#63e6e2; --accent-teal:#40cbe0; --accent-cyan:#64d2ff;
     --accent-indigo:#5e5ce6; --accent-purple:#bf5af2; --accent-pink:#ff375f; --accent-brown:#ac8e68;
     --shadow-raised:0px 2px 12px rgba(0,0,0,0.4); --shadow-modal:0px 8px 30px rgba(0,0,0,0.55);
+    --label-secondary-aa:#a1a1a8; --accent-blue-aa:#4da3ff; --fill-selected-aa:#7fa3c8; --label-on-selected-aa:#000000; --accent-fill-aa:#0a6fe0; --shadow-modal-web:0px 20px 25px rgba(0,0,0,0.5), 0px 8px 10px rgba(0,0,0,0.4);
   }
 
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -103,6 +142,54 @@
   nav.tabs button .ic{font-size:22px;line-height:1;filter:grayscale(1);opacity:0.7}
   nav.tabs button.active{color:var(--accent-blue);font-weight:600}
   nav.tabs button.active .ic{filter:none;opacity:1}
+
+  /* ---------- Appearance: HIG Foundations SegmentedControl (ds-seg) ----------
+     Copied from the design system's components/bundle.css. Light / Dark /
+     System sets data-theme on <html>; System removes it so the OS decides. */
+  .ds-seg { display: flex; background: var(--fill-quaternary); border-radius: 10px; padding: 0; gap: 0; overflow: hidden; } /* radius-md-web */
+  .ds-seg button { flex: 1; position: relative; font: inherit; font-size: 13px; font-weight: 500; background: transparent; color: var(--label-secondary-aa); border: 0; border-radius: 0; padding: 8px 12px; cursor: pointer; white-space: nowrap; }
+  .ds-seg button::after { content: ""; position: absolute; inset: -4px 0; }
+  .ds-seg button[aria-pressed="true"] { background: var(--fill-selected-aa); color: var(--label-on-selected-aa); font-weight: 600; }
+  .ds-seg button:focus-visible { outline: 2px solid var(--accent-blue-aa); outline-offset: -2px; z-index: 1; }
+  header.top .who .ds-seg button { font-size: 13px; color: var(--label-secondary-aa); }
+  header.top .who .ds-seg button[aria-pressed="true"] { color: var(--label-on-selected-aa); }
+  /* In the header the usual fill-quaternary track matches the header's own
+     surface-secondary, so the header controls use the next gray step. */
+  .theme-seg { margin-right: 8px; background: var(--gray-5); }
+  :root[data-theme="light"]{color-scheme:light} :root[data-theme="dark"]{color-scheme:dark}
+  /* Phones keep the header to the title and name; they follow the phone's
+     own Light/Dark setting (System). */
+  @media (max-width: 899px) { .theme-seg { display: none; } }
+
+  /* ---------- Desktop menus: HIG Foundations FilterBar dropdown (ds-dd) and
+     popover menu options (ds-pop__opt), copied from the design system's
+     components/bundle.css. On 900px+ screens each native <select> is hidden
+     and replaced by one of these (see enhanceSelects); phones keep the
+     native <select> so iOS shows its own picker wheel. ---------- */
+  .ds-dd { position: relative; font-family: var(--font-text); font-size: 15px; line-height: 20px; letter-spacing: -0.24px; }
+  .ds-dd > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-11); padding: 0 var(--space-3); border-radius: var(--radius-md-web); background: var(--fill-quaternary); }
+  .ds-dd > summary::-webkit-details-marker { display: none; }
+  .ds-dd > summary::after { content: "\25BE"; color: var(--label-secondary-aa); }
+  .ds-dd[open] > summary, .ds-dd.is-active > summary { box-shadow: inset 0 0 0 2px var(--accent-blue-aa); }
+  .ds-dd > summary:focus-visible { outline: 2px solid var(--accent-blue-aa); outline-offset: 2px; }
+  .ds-dd__label { font-size: 13px; color: var(--label-secondary-aa); }
+  .ds-dd__value { font-weight: 600; color: var(--accent-blue-aa); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ds-dd__pop { position: absolute; z-index: 20; top: calc(100% + var(--space-1)); left: 0; min-width: 240px; max-width: min(460px, calc(100vw - 32px)); background: var(--surface-tertiary); border-radius: var(--radius-lg-web); padding: var(--space-3); box-shadow: var(--shadow-modal-web); display: flex; flex-direction: column; gap: var(--space-3); }
+  .ds-pop__opt { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 36px; padding: 0 var(--space-3); border: 0; background: none; color: var(--label); font: inherit; font-size: 15px; line-height: 20px; letter-spacing: -0.24px; text-align: left; border-radius: var(--radius-sm-web); cursor: pointer; }
+  .ds-pop__opt:hover { background: var(--fill-quaternary); }
+  .ds-pop__opt:focus-visible { outline: 0; background: var(--fill-quaternary); box-shadow: inset 0 0 0 2px var(--accent-blue-aa); }
+  .ds-pop__ck { width: 16px; flex: none; display: flex; color: var(--accent-blue-aa); }
+  /* App-specific: a list of options needs the popover menu's tighter
+     padding, and menus near the right edge open leftward. */
+  .ds-dd__pop.is-list .ds-pop__opt { padding-block: 8px; }
+  /* On the page background the pill's fill-quaternary matches the page in
+     light mode, so pills outside a card sit on the card surface instead. */
+  .filter-bar .ds-dd > summary { background: var(--surface-tertiary); }
+  .ds-dd__pop.is-list { padding: var(--space-1); gap: 0; min-width: 260px; max-height: min(70vh, 420px); overflow: auto; border: 1px solid var(--separator); }
+  .ds-dd.is-end .ds-dd__pop { left: auto; right: 0; }
+  .ds-dd.is-action > summary { justify-content: space-between; }
+  .ds-dd.is-action .ds-dd__value { max-width: none; }
+  .is-enhanced { display: none !important; }
 
   /* ---------- Name picker (onboarding) ---------- */
   #namePicker{
@@ -319,58 +406,85 @@
 
   /* ---------- Desktop / wide screens (900px and up) ----------
      Same tokens and components; only the layout changes. The bottom tab
-     bar becomes a left sidebar (the iPadOS/macOS navigation pattern), and
-     card lists flow into a responsive grid instead of a single column. */
+     bar becomes a menu bar across the top, centered in the header (the
+     macOS toolbar / web app pattern). Meal Plan becomes a full-width 7-day
+     board, and card lists flow into a wide grid. */
   @media (min-width: 900px){
     #app{
-      max-width:1280px;display:grid;
-      grid-template-columns:220px minmax(0,1fr);
+      max-width:1440px;display:grid;
+      grid-template-columns:minmax(0,1fr);
       grid-template-rows:auto 1fr;
     }
-    #app > header.top{grid-column:1 / -1;grid-row:1;padding:12px 24px}
+    /* Header and menu share the top row; the menu sits centered on top of
+       the header bar and sticks with it. */
+    #app > header.top{grid-column:1;grid-row:1;padding:14px 32px;min-height:64px}
     header.top h1{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.26px} /* title-2 */
 
     nav.tabs{
-      grid-column:1;grid-row:2;
-      position:sticky;top:53px;align-self:start;
-      flex-direction:column;gap:2px;max-width:none;margin:0;
-      padding:16px 12px;background:none;border-top:none;
+      grid-column:1;grid-row:1;justify-self:center;align-self:start;
+      position:sticky;top:12px;z-index:11;
+      flex-direction:row;gap:4px;max-width:none;margin:12px 0 0;padding:4px;
+      background:var(--gray-5);border-top:none;border-radius:9999px;
       backdrop-filter:none;-webkit-backdrop-filter:none;
     }
     nav.tabs button{
-      flex:none;flex-direction:row;justify-content:flex-start;gap:10px;
-      padding:8px 12px;min-height:40px;border-radius:10px;
-      font-size:15px;line-height:20px;letter-spacing:-0.24px;color:var(--label);text-align:left;
-    } /* subheadline, radius-md */
-    nav.tabs button .ic{font-size:18px}
-    nav.tabs button:hover{background:var(--fill-quaternary)}
-    nav.tabs button.active{background:var(--accent-blue);color:#ffffff}
-    nav.tabs button.active .ic{filter:none;opacity:1}
+      flex:none;flex-direction:row;gap:6px;
+      padding:0 16px;min-height:32px;border-radius:9999px;
+      font-size:15px;line-height:20px;letter-spacing:-0.24px;font-weight:600;color:var(--label-secondary);
+    } /* subheadline, radius-full */
+    nav.tabs button .ic{display:none}
+    nav.tabs button:hover{color:var(--label)}
+    nav.tabs button.active{background:var(--surface-tertiary);color:var(--label);box-shadow:0 1px 3px rgba(0,0,0,0.12)}
 
     main{
-      grid-column:2;grid-row:2;min-width:0;
-      padding:24px 32px 48px;
-      display:grid;grid-template-columns:repeat(auto-fill, minmax(340px, 1fr));
-      gap:12px;align-content:start;
+      grid-column:1;grid-row:2;min-width:0;
+      padding:28px 32px 56px;
+      display:grid;grid-template-columns:repeat(auto-fill, minmax(300px, 1fr));
+      gap:16px;align-content:start;
     }
     /* Banners, filters, search, section labels and the Meal Plan layout span
        the full width; only cards flow into the grid columns. */
     main > *{grid-column:1 / -1}
     main > .card{grid-column:auto;margin-bottom:0}
-    main > .section-label{margin:12px 0 -4px}
+    main > .section-label{margin:16px 0 -6px}
     main > .section-label:first-child{margin-top:0}
-    main > .banner-info, main > .search-box, main > .filter-bar{margin-bottom:4px}
-    .search-box{max-width:640px}
+    main > .banner-info{max-width:880px}
+    main > .search-box{max-width:640px;margin-bottom:0}
+    main > .filter-bar{margin-bottom:0}
+    /* Recipe cards with actions: actions sit in a row under the text so the
+       recipe name gets the card's full width. */
+    .queue-card{flex-direction:column;align-items:stretch;gap:12px}
+    .candidate-actions{flex:none;width:auto;flex-direction:row;align-items:center}
+    .candidate-actions > *{flex:1 1 0;min-width:0}
+    .candidate-actions .candidate-remove-btn{flex:0 0 auto}
+    .candidate-actions .ds-dd{flex:1.6 1 0}
 
-    /* Meal Plan: plan + history on the left, tonight + recent on the right */
+    /* ---- Meal Plan: 7-day board on top, then tonight / recent / history ---- */
     .plan-layout{
-      display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-      gap:24px;align-items:start;
+      display:grid;gap:28px 24px;align-items:start;
+      grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);
+      grid-template-areas:"week week" "tonight recent" "history recent";
     }
-    .plan-col{display:block}
-    .plan-col + .plan-col .plan-section:first-child .section-label{margin-top:0}
-    .candidate-actions{flex-basis:168px;width:168px}
-    .week-item select{flex-basis:150px;width:150px}
+    .plan-col{display:contents}
+    .plan-week{grid-area:week} .plan-tonight{grid-area:tonight}
+    .plan-recent{grid-area:recent} .plan-history{grid-area:history}
+    .plan-section .section-label{margin-top:0}
+    .plan-tonight .tonight-card{margin-bottom:0;padding:28px 28px 24px}
+    .plan-tonight .tonight-card h2{font-size:28px;line-height:34px;letter-spacing:-0.36px} /* title-1 */
+
+    .plan-week .card{display:grid;grid-template-columns:repeat(7, minmax(0,1fr));padding:0}
+    .plan-week .week-item:first-child{border-radius:14px 0 0 14px}
+    .plan-week .week-item{
+      flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px;
+      padding:16px 14px;min-height:150px;border-bottom:none;border-right:0.5px solid var(--separator);
+    }
+    .plan-week .week-item:last-child{border-right:none}
+    .plan-week .week-item:has(.wdate.today){background:color-mix(in srgb, var(--accent-blue) 8%, transparent)}
+    .plan-week .week-item .wdate{min-width:0;text-transform:uppercase}
+    .plan-week .week-item .wname{flex:1;text-align:left;font-size:17px;line-height:22px;letter-spacing:-0.43px;font-weight:600} /* headline */
+    .plan-week .week-item .wname.unset{font-weight:400}
+    .plan-week .week-item select, .plan-week .week-item .ds-dd{flex:none;width:100%;max-width:none}
+    .filter-bar .ds-dd__value{max-width:180px}
   }
 
   @media (min-width: 900px) and (hover: hover){
@@ -449,6 +563,11 @@
   <header class="top">
     <h1>Family Dinners</h1>
     <div class="who">
+      <div class="ds-seg theme-seg" role="group" aria-label="Appearance">
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+        <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+      </div>
       <span id="whoLabel"></span>
       <button id="switchUser">Switch</button>
     </div>
@@ -1416,9 +1535,99 @@ function render() {
   else if (activeView === "choose") html += renderChooseView();
   else if (activeView === "recipes") html += renderRecipesView();
   else html += renderNewView();
+  const openMenu = main.querySelector(".ds-dd[open]")?.dataset.menuId || null;
   main.innerHTML = html;
   attachHandlers();
+  enhanceSelects(main, openMenu);
 }
+
+// ---------- Desktop menus (design system FilterBar / popover menu) ----------
+// On wide screens each native <select> in the page is hidden and replaced
+// by a design-system dropdown. Picking an option sets the hidden select's
+// value and fires its normal "change" event, so all the existing handlers
+// (filters, sort, Move to…, Assign to a day…) work unchanged. Phones keep
+// the native select and iOS's picker wheel.
+const DESKTOP_MENUS = window.matchMedia("(min-width: 900px)");
+const MENU_LABELS = {
+  "sortFilter": { label: "Sort" },
+  "statusFilter": { label: "Status" },
+  "categoryFilter": { label: "Category" },
+  "tempFilter": { label: "Temperature" },
+  "tagFilter": { label: "Style" },
+  "dayAssign": { action: "Assign to a day…" },
+  "moveMeal": { action: "Move to…" },
+};
+const CHECK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+function enhanceSelects(root, reopenId) {
+  if (!DESKTOP_MENUS.matches) return;
+  root.querySelectorAll("select").forEach(sel => {
+    const key = Object.keys(sel.dataset).find(k => MENU_LABELS[k]);
+    if (!key) return;
+    const conf = MENU_LABELS[key];
+    const menuId = key + ":" + sel.dataset[key];
+    const opts = Array.from(sel.options);
+    const isAction = !!conf.action;
+    const shown = isAction ? opts.filter(o => o.value) : opts;
+    const current = sel.value;
+    const optLabel = o => (!isAction && o.value === "" ? "All" : o.textContent);
+    const valueText = isAction ? conf.action : optLabel(sel.options[sel.selectedIndex] || opts[0]);
+    const active = !isAction && key !== "sortFilter" && current !== "";
+
+    const dd = document.createElement("details");
+    dd.className = "ds-dd" + (active ? " is-active" : "") + (isAction ? " is-action" : "");
+    dd.dataset.menuId = menuId;
+    dd.innerHTML =
+      `<summary>${isAction ? "" : `<span class="ds-dd__label">${escapeHtml(conf.label)}</span>`}<span class="ds-dd__value">${escapeHtml(valueText)}</span></summary>` +
+      `<div class="ds-dd__pop is-list" role="menu" aria-label="${escapeHtml(conf.label || conf.action)}">` +
+      shown.map(o => {
+        const on = !isAction && o.value === current;
+        return `<button type="button" class="ds-pop__opt" role="menuitemradio" aria-checked="${on}" data-value="${escapeHtml(o.value)}"><span class="ds-pop__ck">${on ? CHECK_SVG : ""}</span>${escapeHtml(optLabel(o))}</button>`;
+      }).join("") +
+      `</div>`;
+    sel.classList.add("is-enhanced");
+    sel.before(dd);
+    if (reopenId && reopenId === menuId) { dd.open = true; placeMenu(dd); }
+  });
+}
+
+function placeMenu(dd) {
+  dd.classList.remove("is-end");
+  const pop = dd.querySelector(".ds-dd__pop");
+  if (pop && pop.getBoundingClientRect().right > window.innerWidth - 8) dd.classList.add("is-end");
+}
+
+function closeMenus(except) {
+  document.querySelectorAll(".ds-dd[open]").forEach(d => { if (d !== except) d.open = false; });
+}
+
+document.addEventListener("click", (e) => {
+  const opt = e.target.closest(".ds-pop__opt");
+  if (opt) {
+    const dd = opt.closest(".ds-dd");
+    const sel = dd && dd.nextElementSibling;
+    dd.open = false;
+    if (sel && sel.tagName === "SELECT") {
+      sel.value = opt.dataset.value;
+      sel.dispatchEvent(new Event("change"));
+    }
+    return;
+  }
+  const summary = e.target.closest(".ds-dd > summary");
+  if (summary) {
+    const dd = summary.parentElement;
+    closeMenus(dd);
+    requestAnimationFrame(() => { if (dd.open) placeMenu(dd); });
+    return;
+  }
+  if (!e.target.closest(".ds-dd")) closeMenus(null);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const dd = document.querySelector(".ds-dd[open]");
+  if (dd) { dd.open = false; dd.querySelector("summary").focus(); }
+});
+DESKTOP_MENUS.addEventListener("change", () => render());
 
 function attachHandlers() {
   document.querySelectorAll("[data-move-meal]").forEach(sel => {

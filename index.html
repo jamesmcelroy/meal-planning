@@ -366,6 +366,11 @@
 .candidate-remove-btn{min-width:44px;height:32px;padding:0 12px;border-radius:9999px;background:none;font-size:13px;font-weight:600;letter-spacing:-0.08px;color:var(--label-tertiary);white-space:nowrap}
 .removed-toggle{font-size:14px;font-weight:600;color:var(--accent-blue);padding:12px 0;cursor:pointer}
 .removed-card{opacity:0.6}
+  .card-actions{display:flex;align-items:center;gap:8px;margin-top:12px}
+  .card-actions > *{flex:1 1 0;min-width:0}
+  .card-actions .filter-select, .card-actions .ds-dd{flex:1.6 1 0;width:auto}
+  .card-actions .candidate-remove-btn{flex:0 0 auto}
+  .notes-toggle{display:block;margin:2px 0 8px}
   .filter-bar{display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap}
   .filter-select{
     -webkit-appearance:none;appearance:none;
@@ -578,9 +583,7 @@
   <nav class="tabs">
     <button data-view="tonight" class="active"><span class="ic">🍽️</span>Meal Plan</button>
     <button data-view="vote"><span class="ic">🗳️</span>Vote</button>
-    <button data-view="choose"><span class="ic">🔍</span>Choose</button>
     <button data-view="recipes"><span class="ic">📖</span>Recipes</button>
-    <button data-view="new"><span class="ic">✨</span>New</button>
   </nav>
 </div>
 
@@ -652,6 +655,7 @@ let recipesSortSignature = null;   // filters+sort combo that produced recipesDi
 let recipesResortTimer = null;     // pending debounce timer, or null
 let recipesPendingTarget = null;   // the "file|file|..." order the pending timer will apply
 const RECIPES_RESORT_DEBOUNCE_MS = 1500;
+const expandedNotes = new Set(); // Recipes tab: cards whose notes are open
 let showRemovedCandidates = false; // New tab: whether the "Removed" section is expanded
 let voteExtraShown = {};       // Vote tab: category -> total recipes currently shown (defaults to 5 when unset); grows by 5 each "Show 5 more" click (session-only, not saved)
 const expandedScaleLegends = new Set(); // recipeIds currently showing the "what do stars mean" legend
@@ -940,7 +944,7 @@ function scaleLegendHtml() {
   return RATING_SCALE.map(([n, desc]) => `<div><b>${n}★</b><span>${escapeHtml(desc)}</span></div>`).join("");
 }
 
-function ratingWidgetHtml(id, recipe) {
+function ratingWidgetHtml(id, recipe, opts = {}) {
   const people = ratings[id] || {};
   const myComment = people[currentUser]?.comment || "";
   const chips = FAMILY_MEMBERS.map(name => {
@@ -952,6 +956,14 @@ function ratingWidgetHtml(id, recipe) {
     .map(([name, v]) => `<div class="comment-item"><b>${name}:</b> ${escapeHtml(v.comment)}</div>`)
     .join("");
   const expanded = expandedScaleLegends.has(id);
+  const noteCount = Object.values(people).filter(v => v.comment).length;
+  const notesOpen = !opts.collapsibleNotes || expandedNotes.has(id);
+  const notesHtml = notesOpen
+    ? `${opts.collapsibleNotes ? `<button class="scale-toggle notes-toggle" data-notes-toggle="${id}">Hide notes</button>` : ""}
+    <textarea class="comment" data-recipe="${id}" placeholder="Notes for next time (e.g. 'add more garlic')...">${escapeHtml(myComment)}</textarea>
+    <div class="save-hint" data-hint="${id}"></div>
+    ${comments ? `<div class="comment-list">${comments}</div>` : ""}`
+    : `<button class="scale-toggle notes-toggle" data-notes-toggle="${id}">${noteCount ? `Notes (${noteCount})` : "Add a note"}</button>`;
   return `
     <div class="per-person">${chips}</div>
     <div class="stars-row">
@@ -959,9 +971,7 @@ function ratingWidgetHtml(id, recipe) {
       <button class="scale-toggle" data-scale-toggle="${id}">${expanded ? "Hide" : "What do stars mean?"}</button>
     </div>
     ${expanded ? `<div class="scale-legend">${scaleLegendHtml()}</div>` : ""}
-    <textarea class="comment" data-recipe="${id}" placeholder="Notes for next time (e.g. 'add more garlic')...">${escapeHtml(myComment)}</textarea>
-    <div class="save-hint" data-hint="${id}"></div>
-    ${comments ? `<div class="comment-list">${comments}</div>` : ""}
+    ${notesHtml}
   `;
 }
 
@@ -1297,69 +1307,19 @@ function upNextSectionHtml() {
   return html;
 }
 
-function renderChooseView() {
-  let html = `<div class="banner-info">Search every recipe in the family database. Add anything you're excited to eat to the shared "Up next" list, or assign it straight to a day this week.</div>`;
-  html += `<input type="text" class="search-box" id="recipeSearch" placeholder="Search by name, ingredient, or type..." value="${escapeHtml(searchQuery)}">`;
-
-  const anyFilterActive = activeCategoryFilter || activeTempFilter || activeTagFilter;
-  html += `<div class="filter-bar">`;
-  html += filterSelectHtml(CATEGORY_FILTERS, activeCategoryFilter, "category-filter", "Category");
-  html += filterSelectHtml(TEMP_FILTERS, activeTempFilter, "temp-filter", "Temperature");
-  html += filterSelectHtml(TAG_FILTERS, activeTagFilter, "tag-filter", "Style");
-  if (anyFilterActive) html += `<span class="filter-clear" data-clear-filters>Clear filters</span>`;
-  html += `</div>`;
-
-  const q = searchQuery.trim().toLowerCase();
-
-  html += upNextSectionHtml();
-
-  // ---- Full searchable index ----
-  html += `<div class="section-label">${q || anyFilterActive ? "Search results" : "All recipes"}</div>`;
-  const matches = recipesIndex.filter(entry => {
-    const recipe = recipeDetails[entry.file];
-    if (!recipe) return false;
-    // Partial recipes (a sauce, marinade, dip, etc. meant to accompany a
-    // dish, not stand as the dinner itself) are kept out of plain browsing
-    // -- they only surface when someone searches for them by name directly.
-    if (!q && entry.partial) return false;
-    if (!recipeMatchesFilters(entry)) return false;
-    if (!q) return true;
-    return recipeSearchText(entry, recipe).includes(q);
-  });
-
-  if (!matches.length) {
-    const what = q ? `match "${escapeHtml(searchQuery)}"` : "match these filters";
-    html += `<div class="empty">No recipes ${what}.</div>`;
-  } else {
-    html += matches.map(entry => {
-      const id = recipeIdFromFile(entry.file);
-      const recipe = recipeDetails[entry.file];
-      const mins = iso8601ToMinutes(recipe.totalTime);
-      const inQueue = !!queue[id];
-      return `
-        <div class="card queue-card">
-          <div class="info">
-            <h3>${escapeHtml(recipe.name)}${originChipHtml(entry)}</h3>
-            <p class="desc">${escapeHtml(recipe.description || "")}</p>
-            <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${avgStars(id) ? '★ ' + avgStars(id).toFixed(1) : 'Not yet rated'}</span></div>
-          </div>
-          <div class="candidate-actions">
-            <button class="queue-btn ${inQueue ? 'queued' : ''}" data-queue="${id}">${inQueue ? 'Added' : 'Add'}</button>
-            ${currentUser === MENU_OWNER ? dayAssignSelectHtml(id) : ""}
-          </div>
-        </div>`;
-    }).join("");
-  }
-
-  return html;
-}
 
 function renderRecipesView() {
   // Shows every known recipe -- active, candidate, and unproven alike --
   // not just the cooked-and-rated "active" set. The Status filter below
   // (Recipes tab only, never shared with Choose) is how James narrows
   // back down to just the proven ones when he wants that shorter list.
-  let html = `<div class="filter-bar">`;
+  // Choose and New were merged in here (Dec 2026): search, the shared
+  // "Up next" list and Add are for everyone; "Assign to a day" stays
+  // James-only (MENU_OWNER), so only he sets what's cooking. New weekly
+  // finds are Status > "New finds", and can be removed/restored as before.
+  let html = `<div class="banner-info">Every recipe the family has. Search, filter, rate what you've cooked, and tap Add to put something on the shared "Up next" list. New weekly finds are under Status › New finds.</div>`;
+  html += `<input type="text" class="search-box" id="recipeSearch" placeholder="Search by name, ingredient, or type..." value="${escapeHtml(searchQuery)}">`;
+  html += `<div class="filter-bar">`;
   html += sortSelectHtml();
   html += filterSelectHtml(STATUS_FILTERS, activeStatusFilter, "status-filter", "Status");
   html += filterSelectHtml(CATEGORY_FILTERS, activeCategoryFilter, "category-filter", "Category");
@@ -1369,10 +1329,21 @@ function renderRecipesView() {
   if (anyFilterActive) html += `<span class="filter-clear" data-clear-filters>Clear filters</span>`;
   html += `</div>`;
 
+  html += upNextSectionHtml();
+
+  const q = searchQuery.trim().toLowerCase();
+  const isRemoved = entry => entry.status === "candidate" && !!overrides[recipeIdFromFile(entry.file)]?.removed;
   const all = recipesIndex.filter(entry => {
+    const recipe = recipeDetails[entry.file];
+    if (!recipe) return false;
+    if (isRemoved(entry)) return false;
+    // Partial recipes (a sauce, marinade, dip...) only show up when searched for.
+    if (!q && entry.partial) return false;
     if (activeStatusFilter && entry.status !== activeStatusFilter) return false;
-    return recipeMatchesFilters(entry);
+    if (!recipeMatchesFilters(entry)) return false;
+    return !q || recipeSearchText(entry, recipe).includes(q);
   });
+  html += `<div class="section-label">${q || anyFilterActive ? "Search results" : "All recipes"} (${all.length})</div>`;
   const freshSorted = sortRecipeEntries(all);
 
   // A change to the filters, status, or sort method (or the first time this
@@ -1380,7 +1351,7 @@ function renderRecipesView() {
   // should feel snappy. Anything else (a rating syncing in live from
   // someone else's phone) only reorders the list after a quiet period, so
   // cards don't jump around under James's thumb mid-scroll.
-  const filterSignature = JSON.stringify([activeStatusFilter, activeCategoryFilter, activeTempFilter, activeTagFilter, activeSortBy]);
+  const filterSignature = JSON.stringify([activeStatusFilter, activeCategoryFilter, activeTempFilter, activeTagFilter, activeSortBy, searchQuery]);
   let displayEntries;
 
   if (filterSignature !== recipesSortSignature) {
@@ -1418,8 +1389,7 @@ function renderRecipesView() {
   }
 
   if (!displayEntries.length) {
-    html += `<div class="empty">No recipes match these filters.</div>`;
-    return html;
+    html += `<div class="empty">No recipes ${q ? `match "${escapeHtml(searchQuery)}"` : "match these filters"}.</div>`;
   }
 
   html += displayEntries.map(entry => {
@@ -1428,74 +1398,29 @@ function renderRecipesView() {
     if (!recipe) return "";
     const mins = iso8601ToMinutes(recipe.totalTime);
 
+    const inQueue = !!queue[id];
     return `
-      <div class="card">
+      <div class="card recipe-card">
         <h3>${escapeHtml(recipe.name)}${originChipHtml(entry)}</h3>
         <p class="desc">${escapeHtml(recipe.description || "")}</p>
         <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}${recipe.recipeYield ? `<span>${escapeHtml(String(recipe.recipeYield))}</span>` : ""}</div>
-        ${ratingWidgetHtml(id, recipe)}
+        ${ratingWidgetHtml(id, recipe, { collapsibleNotes: true })}
+        <div class="card-actions">
+          <button class="queue-btn ${inQueue ? 'queued' : ''}" data-queue="${id}">${inQueue ? 'Added' : 'Add'}</button>
+          ${currentUser === MENU_OWNER ? dayAssignSelectHtml(id) : ""}
+          ${entry.status === "candidate" ? `<button class="candidate-remove-btn" data-remove="${id}" title="Not interested — hide this new find">Remove</button>` : ""}
+        </div>
       </div>`;
   }).join("");
 
-  return html;
-}
-
-// Same category labels as the Choose filters, used to group the week's
-// candidates (falls back to "Other" for anything uncategorized).
-const CATEGORY_LABELS = { chicken: "Chicken", beef: "Beef", pork: "Pork", seafood: "Seafood", vegetarian: "Vegetarian" };
-
-function renderNewView() {
-  const allCandidates = recipesIndex.filter(r => r.status === "candidate");
-  const candidates = allCandidates.filter(r => !overrides[recipeIdFromFile(r.file)]?.removed);
-  const removedCandidates = allCandidates.filter(r => overrides[recipeIdFromFile(r.file)]?.removed);
-
-  let html = `<div class="banner-info">Fresh recipe candidates James finds each Sunday — tap "Add" to put one on the shared "Up next" list. Once your family cooks and rates one, it moves into the regular rotation automatically. Not interested in one? Tap "Remove" — it won't show up again unless you bring it back.</div>`;
-
-  if (!candidates.length) {
-    html += `<div class="empty">No new candidates right now. Check back Sunday.</div>`;
-  } else {
-    // Group by category so the weekly batch reads as "3 chicken, 3 beef, ..."
-    // rather than one flat list.
-    const groups = {};
-    candidates.forEach(entry => {
-      const key = entry.category || "other";
-      (groups[key] = groups[key] || []).push(entry);
-    });
-    const orderedKeys = Object.keys(CATEGORY_LABELS).filter(k => groups[k]).concat(Object.keys(groups).filter(k => !CATEGORY_LABELS[k]));
-
-    orderedKeys.forEach(key => {
-      html += `<div class="section-label">${escapeHtml(CATEGORY_LABELS[key] || "Other")}</div>`;
-      html += groups[key].map(entry => {
-        const id = recipeIdFromFile(entry.file);
-        const recipe = recipeDetails[entry.file];
-        if (!recipe) return "";
-        const mins = iso8601ToMinutes(recipe.totalTime);
-        const inQueue = !!queue[id];
-        return `
-          <div class="card queue-card">
-            <div class="info">
-              <h3>${escapeHtml(recipe.name)}</h3>
-              <p class="desc">${escapeHtml(recipe.description || "")}</p>
-              <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}</div>
-            </div>
-            <div class="candidate-actions">
-              <button class="queue-btn ${inQueue ? 'queued' : ''}" data-queue="${id}">${inQueue ? 'Added' : 'Add'}</button>
-              <button class="candidate-remove-btn" data-remove="${id}" title="Not interested — hide this candidate">Remove</button>
-            </div>
-          </div>`;
-      }).join("");
-    });
-  }
-
-  // "Removed" candidates stay recoverable, collapsed by default so a long
-  // dismissal history doesn't clutter the tab — tap to expand and restore.
-  if (removedCandidates.length) {
-    html += `<div class="removed-toggle" data-toggle-removed>${showRemovedCandidates ? "Hide" : "Show"} removed (${removedCandidates.length}) ${showRemovedCandidates ? "▲" : "▼"}</div>`;
+  // Removed new finds stay recoverable, collapsed by default.
+  const removed = recipesIndex.filter(e => isRemoved(e) && recipeDetails[e.file]);
+  if (removed.length && !q) {
+    html += `<div class="removed-toggle" data-toggle-removed>${showRemovedCandidates ? "Hide" : "Show"} removed new finds (${removed.length}) ${showRemovedCandidates ? "▲" : "▼"}</div>`;
     if (showRemovedCandidates) {
-      html += removedCandidates.map(entry => {
+      html += removed.map(entry => {
         const id = recipeIdFromFile(entry.file);
         const recipe = recipeDetails[entry.file];
-        if (!recipe) return "";
         const mins = iso8601ToMinutes(recipe.totalTime);
         return `
           <div class="card queue-card removed-card">
@@ -1513,6 +1438,11 @@ function renderNewView() {
   return html;
 }
 
+// Same category labels as the Choose filters, used to group the week's
+// candidates (falls back to "Other" for anything uncategorized).
+const CATEGORY_LABELS = { chicken: "Chicken", beef: "Beef", pork: "Pork", seafood: "Seafood", vegetarian: "Vegetarian" };
+
+
 function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = str;
@@ -1521,10 +1451,8 @@ function escapeHtml(str) {
 
 function render() {
   if (!currentUser) return;
-  // Defensive: Choose is James-only. Even if activeView were somehow left
-  // on "choose" for someone else (stale state, a switched user, etc.),
-  // never render its content for them -- fall back to Home instead.
-  if (activeView === "choose" && currentUser !== MENU_OWNER) activeView = "tonight";
+  // Choose and New were merged into Recipes (Dec 2026).
+  if (activeView === "choose" || activeView === "new") activeView = "recipes";
   const main = document.getElementById("main");
   let html = "";
   if (firebaseStatus === "unavailable") {
@@ -1532,9 +1460,7 @@ function render() {
   }
   if (activeView === "tonight") html += renderTonightView();
   else if (activeView === "vote") html += renderVoteView();
-  else if (activeView === "choose") html += renderChooseView();
-  else if (activeView === "recipes") html += renderRecipesView();
-  else html += renderNewView();
+  else html += renderRecipesView();
   const openMenu = main.querySelector(".ds-dd[open]")?.dataset.menuId || null;
   main.innerHTML = html;
   attachHandlers();
@@ -1763,6 +1689,13 @@ function attachHandlers() {
   document.querySelectorAll(".stars button[data-star]").forEach(btn => {
     btn.onclick = () => setRating(btn.dataset.recipe, parseInt(btn.dataset.star, 10));
   });
+  document.querySelectorAll("[data-notes-toggle]").forEach(btn => {
+    btn.onclick = () => {
+      const id = btn.dataset.notesToggle;
+      if (expandedNotes.has(id)) expandedNotes.delete(id); else expandedNotes.add(id);
+      render();
+    };
+  });
   document.querySelectorAll("[data-scale-toggle]").forEach(btn => {
     btn.onclick = () => {
       const id = btn.dataset.scaleToggle;
@@ -1807,17 +1740,6 @@ function showApp() {
   document.getElementById("namePicker").style.display = "none";
   document.getElementById("app").style.display = ""; // CSS decides: flex column on phones, grid on desktop
   document.getElementById("whoLabel").textContent = currentUser;
-  // Choose (search/browse/day-assignment) is James-only -- the shared Up
-  // Next list everyone else still gets lives on Home instead (see
-  // upNextSectionHtml, called from renderTonightView).
-  const chooseBtn = document.querySelector('nav.tabs button[data-view="choose"]');
-  if (chooseBtn) chooseBtn.style.display = currentUser === MENU_OWNER ? "" : "none";
-  if (activeView === "choose" && currentUser !== MENU_OWNER) {
-    activeView = "tonight";
-    document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
-    const tonightBtn = document.querySelector('nav.tabs button[data-view="tonight"]');
-    if (tonightBtn) tonightBtn.classList.add("active");
-  }
   render();
 }
 

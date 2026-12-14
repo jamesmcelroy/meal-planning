@@ -2020,6 +2020,140 @@
         "one-pan",
         "quick"
       ]
+    },
+    {
+      "file": "moroccan-chicken-tagine.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "one-pan"
+      ]
+    },
+    {
+      "file": "peruvian-chicken-with-green-sauce.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "chicken-cordon-bleu-casserole.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "casserole"
+      ]
+    },
+    {
+      "file": "beef-birria-tacos.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "slow-cooker",
+        "tacos"
+      ]
+    },
+    {
+      "file": "steak-diane.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "beef-negimaki.html",
+      "status": "candidate",
+      "category": "beef",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "pork-posole.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "soup",
+        "quick"
+      ]
+    },
+    {
+      "file": "pork-katsu-curry.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "filipino-pork-adobo.html",
+      "status": "candidate",
+      "category": "pork",
+      "temp": "hot",
+      "tags": []
+    },
+    {
+      "file": "garlic-butter-shrimp-zucchini-noodles.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "tuna-nicoise-salad.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "cold",
+      "tags": [
+        "salad"
+      ]
+    },
+    {
+      "file": "baked-bang-bang-shrimp.html",
+      "status": "candidate",
+      "category": "seafood",
+      "temp": "hot",
+      "tags": [
+        "quick"
+      ]
+    },
+    {
+      "file": "crispy-baked-tofu-stir-fry.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "stir-fry"
+      ]
+    },
+    {
+      "file": "spanakopita.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": []
+    },
+    {
+      "file": "margherita-flatbread-pizza.html",
+      "status": "candidate",
+      "category": "vegetarian",
+      "temp": "hot",
+      "tags": [
+        "pizza",
+        "quick"
+      ]
     }
   ]
 }

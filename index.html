@@ -337,6 +337,15 @@
     padding:12px 0;border-bottom:0.5px solid var(--separator);
   }
   .week-item:last-child{border-bottom:none}
+  .week-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:24px 0 8px}
+  .week-head .section-label{margin:0}
+  .week-start-controls{display:flex;align-items:center;gap:8px}
+  .week-start-label{font-size:13px;line-height:18px;letter-spacing:-0.08px;color:var(--label-secondary)}
+  .week-start-input{
+    height:36px;padding:0 12px;border:none;border-radius:9999px;background:var(--fill-quaternary);color:var(--label);
+    font-size:14px;font-weight:600;letter-spacing:-0.15px;font-family:inherit;color-scheme:light dark;
+  } /* radius-full, matches filter pills */
+  .week-start-today{height:36px;padding:0 12px;border-radius:9999px;background:none;font-size:14px;font-weight:600;color:var(--accent-blue)}
   .week-item .wdate{font-size:13px;line-height:18px;letter-spacing:-0.08px;color:var(--label-secondary);min-width:78px}
   .week-item .wdate.today{color:var(--accent-blue);font-weight:700}
   .week-item .wname{font-size:15px;line-height:20px;letter-spacing:-0.24px;color:var(--label);flex:1;text-align:right}
@@ -398,6 +407,7 @@
   .plan-layout{display:flex;flex-direction:column}
   .plan-col{display:contents}
   .plan-week .section-label{margin-top:0}
+  .plan-week .week-head{margin-top:0}
 
   /* Fixed-width action column and day pickers. A native <select> sizes to
      its longest option, and options like "Thu, Dec 17 (replace Shrimp
@@ -697,11 +707,37 @@ function dateKeyPlusDays(n) {
   return getDateKey(d);
 }
 
+// First day of the 7-day planning window. James can pick a later start date
+// on the Meal Plan tab (e.g. to plan next week); it's remembered on this
+// device. A saved start that has already passed falls back to today, so the
+// plan never gets stuck showing old days.
+const WEEK_START_STORAGE = "familyDinners.weekStart";
+let weekStartKey = (() => {
+  let saved = null;
+  try { saved = localStorage.getItem(WEEK_START_STORAGE); } catch(e) {}
+  return saved && /^\d{4}-\d{2}-\d{2}$/.test(saved) && saved > TODAY_KEY ? saved : TODAY_KEY;
+})();
+
+function setWeekStart(key) {
+  weekStartKey = key && key > TODAY_KEY ? key : TODAY_KEY;
+  try {
+    if (weekStartKey === TODAY_KEY) localStorage.removeItem(WEEK_START_STORAGE);
+    else localStorage.setItem(WEEK_START_STORAGE, weekStartKey);
+  } catch(e) {}
+}
+
+function addDaysToKey(key, n) {
+  // Calendar math on a YYYY-MM-DD key (noon UTC avoids DST edge cases).
+  const [y, m, d] = key.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + n, 12));
+  return date.toISOString().slice(0, 10);
+}
+
 function upcomingWeekKeys() {
-  // Today (TODAY_KEY) through the next 6 days -- the rolling 7-day
-  // planning window shown on the Home tab and used for day-assignment
-  // in Choose.
-  return Array.from({ length: 7 }, (_, i) => dateKeyPlusDays(i));
+  // The chosen start date (today unless James picked another) through the
+  // next 6 days -- the 7-day planning window shown on the Meal Plan tab and
+  // used for "Assign to a day" and "Move to…".
+  return Array.from({ length: 7 }, (_, i) => addDaysToKey(weekStartKey, i));
 }
 
 function friendlyDateLabel(key) {
@@ -993,7 +1029,17 @@ function renderTonightView() {
   // ---- This week: rolling 7-day forward plan ----
   // James can set or change any of the 7 days right here, not just
   // tonight's -- the same setTonightRecipe() write either way.
-  html += `<div class="section-label">This week</div><div class="card">`;
+  const weekTitle = weekStartKey === TODAY_KEY ? "This week" : `Week of ${formatDateKey(weekStartKey)}`;
+  html += `
+    <div class="week-head">
+      <div class="section-label">${escapeHtml(weekTitle)}</div>
+      <div class="week-start-controls">
+        <label class="week-start-label" for="weekStartInput">Start</label>
+        <input type="date" id="weekStartInput" class="week-start-input" value="${weekStartKey}" min="${TODAY_KEY}" aria-label="Start date for the 7-day plan">
+        ${weekStartKey !== TODAY_KEY ? `<button type="button" class="week-start-today" data-week-start-today>Today</button>` : ""}
+      </div>
+    </div>
+    <div class="card">`;
   html += upcomingWeekKeys().map(key => {
     const dayRecipeId = menu[key]?.recipeId || null;
     const dayEntry = dayRecipeId ? recipesIndex.find(r => recipeIdFromFile(r.file) === dayRecipeId) : null;
@@ -1571,6 +1617,13 @@ document.addEventListener("keydown", (e) => {
 DESKTOP_MENUS.addEventListener("change", () => render());
 
 function attachHandlers() {
+  const weekStartInput = document.getElementById("weekStartInput");
+  if (weekStartInput) {
+    weekStartInput.onchange = () => { setWeekStart(weekStartInput.value); render(); };
+  }
+  document.querySelectorAll("[data-week-start-today]").forEach(btn => {
+    btn.onclick = () => { setWeekStart(TODAY_KEY); render(); };
+  });
   document.querySelectorAll("[data-move-meal]").forEach(sel => {
     sel.onchange = () => {
       const fromKey = sel.dataset.moveMeal;

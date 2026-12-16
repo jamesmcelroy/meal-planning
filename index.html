@@ -12,6 +12,38 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dinners">
 <meta name="theme-color" content="#f2f2f7">
+<script>
+// Appearance: "light", "dark" or "system" (default). Applied before the page
+// paints so there's no flash of the wrong theme. Saved per device.
+(function(){
+  var THEME_KEY = "familyDinners.theme";
+  function apply(choice){
+    var root = document.documentElement;
+    if (choice === "light" || choice === "dark") root.setAttribute("data-theme", choice);
+    else root.removeAttribute("data-theme");
+    var dark = choice === "dark" || (choice !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#1c1c1e" : "#f2f2f7");
+    document.querySelectorAll("[data-theme-choice]").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-theme-choice") === choice ? "true" : "false");
+    });
+  }
+  var saved = "system";
+  try { saved = localStorage.getItem(THEME_KEY) || "system"; } catch(e) {}
+  apply(saved);
+  document.addEventListener("DOMContentLoaded", function(){
+    apply(saved);
+    document.addEventListener("click", function(e){
+      var b = e.target.closest && e.target.closest("[data-theme-choice]");
+      if (!b) return;
+      saved = b.getAttribute("data-theme-choice");
+      try { localStorage.setItem(THEME_KEY, saved); } catch(err) {}
+      apply(saved);
+    });
+    if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function(){ apply(saved); });
+  });
+})();
+</script>
 <meta name="color-scheme" content="light dark">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 
@@ -31,6 +63,11 @@
     --accent-yellow:#ffcc00; --accent-mint:#00c7be; --accent-teal:#30b0c7; --accent-cyan:#32ade6;
     --accent-indigo:#5856d6; --accent-purple:#af52de; --accent-pink:#ff2d55; --accent-brown:#a2845e;
     --shadow-raised:0px 2px 12px rgba(0,0,0,0.12); --shadow-modal:0px 8px 30px rgba(0,0,0,0.2);
+    /* HIG Foundations contrast tokens (from the design system's tokens.css), used by the SegmentedControl */
+    --label-secondary-aa:#6c6c70; --accent-blue-aa:#0062cc; --fill-selected-aa:#4a6f96; --label-on-selected-aa:#ffffff;
+    --accent-fill-aa:#0062cc; --shadow-modal-web:0px 20px 25px rgba(0,0,0,0.1), 0px 8px 10px rgba(0,0,0,0.08);
+    --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-11:44px;
+    --radius-sm-web:8px; --radius-md-web:10px; --radius-lg-web:12px; --radius-xl-web:16px; --radius-full:9999px;
     --font-display:-apple-system,'SF Pro Display',system-ui,sans-serif;
     --font-text:-apple-system,'SF Pro Text',system-ui,sans-serif;
   }
@@ -44,6 +81,7 @@
       --accent-yellow:#ffd60a; --accent-mint:#63e6e2; --accent-teal:#40cbe0; --accent-cyan:#64d2ff;
       --accent-indigo:#5e5ce6; --accent-purple:#bf5af2; --accent-pink:#ff375f; --accent-brown:#ac8e68;
       --shadow-raised:0px 2px 12px rgba(0,0,0,0.4); --shadow-modal:0px 8px 30px rgba(0,0,0,0.55);
+      --label-secondary-aa:#a1a1a8; --accent-blue-aa:#4da3ff; --fill-selected-aa:#7fa3c8; --label-on-selected-aa:#000000; --accent-fill-aa:#0a6fe0; --shadow-modal-web:0px 20px 25px rgba(0,0,0,0.5), 0px 8px 10px rgba(0,0,0,0.4);
     }
   }
   :root[data-theme="dark"]{
@@ -55,6 +93,7 @@
     --accent-yellow:#ffd60a; --accent-mint:#63e6e2; --accent-teal:#40cbe0; --accent-cyan:#64d2ff;
     --accent-indigo:#5e5ce6; --accent-purple:#bf5af2; --accent-pink:#ff375f; --accent-brown:#ac8e68;
     --shadow-raised:0px 2px 12px rgba(0,0,0,0.4); --shadow-modal:0px 8px 30px rgba(0,0,0,0.55);
+    --label-secondary-aa:#a1a1a8; --accent-blue-aa:#4da3ff; --fill-selected-aa:#7fa3c8; --label-on-selected-aa:#000000; --accent-fill-aa:#0a6fe0; --shadow-modal-web:0px 20px 25px rgba(0,0,0,0.5), 0px 8px 10px rgba(0,0,0,0.4);
   }
 
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -103,6 +142,54 @@
   nav.tabs button .ic{font-size:22px;line-height:1;filter:grayscale(1);opacity:0.7}
   nav.tabs button.active{color:var(--accent-blue);font-weight:600}
   nav.tabs button.active .ic{filter:none;opacity:1}
+
+  /* ---------- Appearance: HIG Foundations SegmentedControl (ds-seg) ----------
+     Copied from the design system's components/bundle.css. Light / Dark /
+     System sets data-theme on <html>; System removes it so the OS decides. */
+  .ds-seg { display: flex; background: var(--fill-quaternary); border-radius: 10px; padding: 0; gap: 0; overflow: hidden; } /* radius-md-web */
+  .ds-seg button { flex: 1; position: relative; font: inherit; font-size: 13px; font-weight: 500; background: transparent; color: var(--label-secondary-aa); border: 0; border-radius: 0; padding: 8px 12px; cursor: pointer; white-space: nowrap; }
+  .ds-seg button::after { content: ""; position: absolute; inset: -4px 0; }
+  .ds-seg button[aria-pressed="true"] { background: var(--fill-selected-aa); color: var(--label-on-selected-aa); font-weight: 600; }
+  .ds-seg button:focus-visible { outline: 2px solid var(--accent-blue-aa); outline-offset: -2px; z-index: 1; }
+  header.top .who .ds-seg button { font-size: 13px; color: var(--label-secondary-aa); }
+  header.top .who .ds-seg button[aria-pressed="true"] { color: var(--label-on-selected-aa); }
+  /* In the header the usual fill-quaternary track matches the header's own
+     surface-secondary, so the header controls use the next gray step. */
+  .theme-seg { margin-right: 8px; background: var(--gray-5); }
+  :root[data-theme="light"]{color-scheme:light} :root[data-theme="dark"]{color-scheme:dark}
+  /* Phones keep the header to the title and name; they follow the phone's
+     own Light/Dark setting (System). */
+  @media (max-width: 899px) { .theme-seg { display: none; } }
+
+  /* ---------- Desktop menus: HIG Foundations FilterBar dropdown (ds-dd) and
+     popover menu options (ds-pop__opt), copied from the design system's
+     components/bundle.css. On 900px+ screens each native <select> is hidden
+     and replaced by one of these (see enhanceSelects); phones keep the
+     native <select> so iOS shows its own picker wheel. ---------- */
+  .ds-dd { position: relative; font-family: var(--font-text); font-size: 15px; line-height: 20px; letter-spacing: -0.24px; }
+  .ds-dd > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-11); padding: 0 var(--space-3); border-radius: var(--radius-md-web); background: var(--fill-quaternary); }
+  .ds-dd > summary::-webkit-details-marker { display: none; }
+  .ds-dd > summary::after { content: "\25BE"; color: var(--label-secondary-aa); }
+  .ds-dd[open] > summary, .ds-dd.is-active > summary { box-shadow: inset 0 0 0 2px var(--accent-blue-aa); }
+  .ds-dd > summary:focus-visible { outline: 2px solid var(--accent-blue-aa); outline-offset: 2px; }
+  .ds-dd__label { font-size: 13px; color: var(--label-secondary-aa); }
+  .ds-dd__value { font-weight: 600; color: var(--accent-blue-aa); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ds-dd__pop { position: absolute; z-index: 20; top: calc(100% + var(--space-1)); left: 0; min-width: 240px; max-width: min(460px, calc(100vw - 32px)); background: var(--surface-tertiary); border-radius: var(--radius-lg-web); padding: var(--space-3); box-shadow: var(--shadow-modal-web); display: flex; flex-direction: column; gap: var(--space-3); }
+  .ds-pop__opt { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 36px; padding: 0 var(--space-3); border: 0; background: none; color: var(--label); font: inherit; font-size: 15px; line-height: 20px; letter-spacing: -0.24px; text-align: left; border-radius: var(--radius-sm-web); cursor: pointer; }
+  .ds-pop__opt:hover { background: var(--fill-quaternary); }
+  .ds-pop__opt:focus-visible { outline: 0; background: var(--fill-quaternary); box-shadow: inset 0 0 0 2px var(--accent-blue-aa); }
+  .ds-pop__ck { width: 16px; flex: none; display: flex; color: var(--accent-blue-aa); }
+  /* App-specific: a list of options needs the popover menu's tighter
+     padding, and menus near the right edge open leftward. */
+  .ds-dd__pop.is-list .ds-pop__opt { padding-block: 8px; }
+  /* On the page background the pill's fill-quaternary matches the page in
+     light mode, so pills outside a card sit on the card surface instead. */
+  .filter-bar .ds-dd > summary { background: var(--surface-tertiary); }
+  .ds-dd__pop.is-list { padding: var(--space-1); gap: 0; min-width: 260px; max-height: min(70vh, 420px); overflow: auto; border: 1px solid var(--separator); }
+  .ds-dd.is-end .ds-dd__pop { left: auto; right: 0; }
+  .ds-dd.is-action > summary { justify-content: space-between; }
+  .ds-dd.is-action .ds-dd__value { max-width: none; }
+  .is-enhanced { display: none !important; }
 
   /* ---------- Name picker (onboarding) ---------- */
   #namePicker{
@@ -279,6 +366,11 @@
 .candidate-remove-btn{min-width:44px;height:32px;padding:0 12px;border-radius:9999px;background:none;font-size:13px;font-weight:600;letter-spacing:-0.08px;color:var(--label-tertiary);white-space:nowrap}
 .removed-toggle{font-size:14px;font-weight:600;color:var(--accent-blue);padding:12px 0;cursor:pointer}
 .removed-card{opacity:0.6}
+  .card-actions{display:flex;align-items:center;gap:8px;margin-top:12px}
+  .card-actions > *{flex:1 1 0;min-width:0}
+  .card-actions .filter-select, .card-actions .ds-dd{flex:1.6 1 0;width:auto}
+  .card-actions .candidate-remove-btn{flex:0 0 auto}
+  .notes-toggle{display:block;margin:2px 0 8px}
   .filter-bar{display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap}
   .filter-select{
     -webkit-appearance:none;appearance:none;
@@ -299,6 +391,110 @@
   .history-item .hname{font-size:15px;line-height:20px;letter-spacing:-0.24px;color:var(--label);flex:1}
   .history-item .hstars{font-size:13px;color:var(--accent-orange);white-space:nowrap;font-weight:600}
   .history-item .hstars .none{color:var(--label-tertiary);font-style:normal;font-size:13px;font-weight:400}
+
+  /* ---------- Meal Plan sections ----------
+     Phones: column wrappers are display:contents, so the sections stack in
+     this order: This week, Tonight, Rate a recent night, Earlier dinners. */
+  .plan-layout{display:flex;flex-direction:column}
+  .plan-col{display:contents}
+  .plan-week .section-label{margin-top:0}
+
+  /* Fixed-width action column and day pickers. A native <select> sizes to
+     its longest option, and options like "Thu, Dec 17 (replace Shrimp
+     Stir-Fry Over Rice)" pushed the buttons off-screen on phones and
+     squeezed recipe names into one-word lines. */
+  .queue-card .info, .vote-card .info{min-width:0}
+  .candidate-actions{flex:0 0 132px;width:132px}
+  .candidate-actions .filter-select{width:100%;min-width:0;text-overflow:ellipsis}
+  .week-item select{flex:0 0 124px;width:124px;text-overflow:ellipsis}
+  .plan-week{order:1} .plan-tonight{order:2} .plan-recent{order:3} .plan-history{order:4}
+
+  /* ---------- Desktop / wide screens (900px and up) ----------
+     Same tokens and components; only the layout changes. The bottom tab
+     bar becomes a menu bar across the top, centered in the header (the
+     macOS toolbar / web app pattern). Meal Plan becomes a full-width 7-day
+     board, and card lists flow into a wide grid. */
+  @media (min-width: 900px){
+    #app{
+      max-width:1440px;display:grid;
+      grid-template-columns:minmax(0,1fr);
+      grid-template-rows:auto 1fr;
+    }
+    /* Header and menu share the top row; the menu sits centered on top of
+       the header bar and sticks with it. */
+    #app > header.top{grid-column:1;grid-row:1;padding:14px 32px;min-height:64px}
+    header.top h1{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.26px} /* title-2 */
+
+    nav.tabs{
+      grid-column:1;grid-row:1;justify-self:center;align-self:start;
+      position:sticky;top:12px;z-index:11;
+      flex-direction:row;gap:4px;max-width:none;margin:12px 0 0;padding:4px;
+      background:var(--gray-5);border-top:none;border-radius:9999px;
+      backdrop-filter:none;-webkit-backdrop-filter:none;
+    }
+    nav.tabs button{
+      flex:none;flex-direction:row;gap:6px;
+      padding:0 16px;min-height:32px;border-radius:9999px;
+      font-size:15px;line-height:20px;letter-spacing:-0.24px;font-weight:600;color:var(--label-secondary);
+    } /* subheadline, radius-full */
+    nav.tabs button .ic{display:none}
+    nav.tabs button:hover{color:var(--label)}
+    nav.tabs button.active{background:var(--surface-tertiary);color:var(--label);box-shadow:0 1px 3px rgba(0,0,0,0.12)}
+
+    main{
+      grid-column:1;grid-row:2;min-width:0;
+      padding:28px 32px 56px;
+      display:grid;grid-template-columns:repeat(auto-fill, minmax(300px, 1fr));
+      gap:16px;align-content:start;
+    }
+    /* Banners, filters, search, section labels and the Meal Plan layout span
+       the full width; only cards flow into the grid columns. */
+    main > *{grid-column:1 / -1}
+    main > .card{grid-column:auto;margin-bottom:0}
+    main > .section-label{margin:16px 0 -6px}
+    main > .section-label:first-child{margin-top:0}
+    main > .banner-info{max-width:880px}
+    main > .search-box{max-width:640px;margin-bottom:0}
+    main > .filter-bar{margin-bottom:0}
+    /* Recipe cards with actions: actions sit in a row under the text so the
+       recipe name gets the card's full width. */
+    .queue-card{flex-direction:column;align-items:stretch;gap:12px}
+    .candidate-actions{flex:none;width:auto;flex-direction:row;align-items:center}
+    .candidate-actions > *{flex:1 1 0;min-width:0}
+    .candidate-actions .candidate-remove-btn{flex:0 0 auto}
+    .candidate-actions .ds-dd{flex:1.6 1 0}
+
+    /* ---- Meal Plan: 7-day board on top, then tonight / recent / history ---- */
+    .plan-layout{
+      display:grid;gap:28px 24px;align-items:start;
+      grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);
+      grid-template-areas:"week week" "tonight recent" "history recent";
+    }
+    .plan-col{display:contents}
+    .plan-week{grid-area:week} .plan-tonight{grid-area:tonight}
+    .plan-recent{grid-area:recent} .plan-history{grid-area:history}
+    .plan-section .section-label{margin-top:0}
+    .plan-tonight .tonight-card{margin-bottom:0;padding:28px 28px 24px}
+    .plan-tonight .tonight-card h2{font-size:28px;line-height:34px;letter-spacing:-0.36px} /* title-1 */
+
+    .plan-week .card{display:grid;grid-template-columns:repeat(7, minmax(0,1fr));padding:0}
+    .plan-week .week-item:first-child{border-radius:14px 0 0 14px}
+    .plan-week .week-item{
+      flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px;
+      padding:16px 14px;min-height:150px;border-bottom:none;border-right:0.5px solid var(--separator);
+    }
+    .plan-week .week-item:last-child{border-right:none}
+    .plan-week .week-item:has(.wdate.today){background:color-mix(in srgb, var(--accent-blue) 8%, transparent)}
+    .plan-week .week-item .wdate{min-width:0;text-transform:uppercase}
+    .plan-week .week-item .wname{flex:1;text-align:left;font-size:17px;line-height:22px;letter-spacing:-0.43px;font-weight:600} /* headline */
+    .plan-week .week-item .wname.unset{font-weight:400}
+    .plan-week .week-item select, .plan-week .week-item .ds-dd{flex:none;width:100%;max-width:none}
+    .filter-bar .ds-dd__value{max-width:180px}
+  }
+
+  @media (min-width: 900px) and (hover: hover){
+    .card.queue-card:hover, .card.vote-card:hover{background:color-mix(in srgb, var(--surface-tertiary) 94%, var(--label))}
+  }
 </style>
 </head>
 <body>
@@ -372,6 +568,11 @@
   <header class="top">
     <h1>Family Dinners</h1>
     <div class="who">
+      <div class="ds-seg theme-seg" role="group" aria-label="Appearance">
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+        <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+      </div>
       <span id="whoLabel"></span>
       <button id="switchUser">Switch</button>
     </div>
@@ -382,9 +583,7 @@
   <nav class="tabs">
     <button data-view="tonight" class="active"><span class="ic">🍽️</span>Meal Plan</button>
     <button data-view="vote"><span class="ic">🗳️</span>Vote</button>
-    <button data-view="choose"><span class="ic">🔍</span>Choose</button>
     <button data-view="recipes"><span class="ic">📖</span>Recipes</button>
-    <button data-view="new"><span class="ic">✨</span>New</button>
   </nav>
 </div>
 
@@ -456,8 +655,10 @@ let recipesSortSignature = null;   // filters+sort combo that produced recipesDi
 let recipesResortTimer = null;     // pending debounce timer, or null
 let recipesPendingTarget = null;   // the "file|file|..." order the pending timer will apply
 const RECIPES_RESORT_DEBOUNCE_MS = 1500;
+const expandedNotes = new Set(); // Recipes tab: cards whose notes are open
 let showRemovedCandidates = false; // New tab: whether the "Removed" section is expanded
 let voteExtraShown = {};       // Vote tab: category -> total recipes currently shown (defaults to 5 when unset); grows by 5 each "Show 5 more" click (session-only, not saved)
+const ratedThisVisit = new Set();   // recipeIds rated this visit: keeps their Meal Plan card visible until reload
 const expandedScaleLegends = new Set(); // recipeIds currently showing the "what do stars mean" legend
 
 const CURRENT_WEEK = getWeekKey();
@@ -640,6 +841,7 @@ function listenToOverrides() {
 async function setRating(recipeId, stars, comment) {
   if (!currentUser) return;
   if (!db) { alert("Not connected — ratings can't be saved right now. Check your internet connection."); return; }
+  if (stars) ratedThisVisit.add(recipeId);
   const ref = fb.doc(db, "ratings", recipeId);
   const existing = ratings[recipeId] || {};
   const updated = {
@@ -744,7 +946,7 @@ function scaleLegendHtml() {
   return RATING_SCALE.map(([n, desc]) => `<div><b>${n}★</b><span>${escapeHtml(desc)}</span></div>`).join("");
 }
 
-function ratingWidgetHtml(id, recipe) {
+function ratingWidgetHtml(id, recipe, opts = {}) {
   const people = ratings[id] || {};
   const myComment = people[currentUser]?.comment || "";
   const chips = FAMILY_MEMBERS.map(name => {
@@ -756,6 +958,14 @@ function ratingWidgetHtml(id, recipe) {
     .map(([name, v]) => `<div class="comment-item"><b>${name}:</b> ${escapeHtml(v.comment)}</div>`)
     .join("");
   const expanded = expandedScaleLegends.has(id);
+  const noteCount = Object.values(people).filter(v => v.comment).length;
+  const notesOpen = !opts.collapsibleNotes || expandedNotes.has(id);
+  const notesHtml = notesOpen
+    ? `${opts.collapsibleNotes ? `<button class="scale-toggle notes-toggle" data-notes-toggle="${id}">Hide notes</button>` : ""}
+    <textarea class="comment" data-recipe="${id}" placeholder="Notes for next time (e.g. 'add more garlic')...">${escapeHtml(myComment)}</textarea>
+    <div class="save-hint" data-hint="${id}"></div>
+    ${comments ? `<div class="comment-list">${comments}</div>` : ""}`
+    : `<button class="scale-toggle notes-toggle" data-notes-toggle="${id}">${noteCount ? `Notes (${noteCount})` : "Add a note"}</button>`;
   return `
     <div class="per-person">${chips}</div>
     <div class="stars-row">
@@ -763,9 +973,7 @@ function ratingWidgetHtml(id, recipe) {
       <button class="scale-toggle" data-scale-toggle="${id}">${expanded ? "Hide" : "What do stars mean?"}</button>
     </div>
     ${expanded ? `<div class="scale-legend">${scaleLegendHtml()}</div>` : ""}
-    <textarea class="comment" data-recipe="${id}" placeholder="Notes for next time (e.g. 'add more garlic')...">${escapeHtml(myComment)}</textarea>
-    <div class="save-hint" data-hint="${id}"></div>
-    ${comments ? `<div class="comment-list">${comments}</div>` : ""}
+    ${notesHtml}
   `;
 }
 
@@ -775,6 +983,11 @@ function renderTonightView() {
   const todaysEntry = todaysRecipeId ? recipesIndex.find(r => recipeIdFromFile(r.file) === todaysRecipeId) : null;
   const todaysRecipe = todaysEntry ? recipeDetails[todaysEntry.file] : null;
 
+  // Each section is wrapped so the desktop layout can place them in two
+  // columns (plan + history on the left, tonight + recent on the right).
+  // On phones the column wrappers use display:contents and the sections
+  // keep their original top-to-bottom order -- see .plan-layout CSS.
+  let weekHtml = "", tonightHtml = "", recentHtml = "", historyHtml = "";
   let html = "";
 
   // ---- This week: rolling 7-day forward plan ----
@@ -803,6 +1016,7 @@ function renderTonightView() {
       </div>`;
   }).join("");
   html += `</div>`;
+  weekHtml = html; html = "";
 
   // ---- Tonight's meal, ready to rate ----
   if (todaysRecipe) {
@@ -818,18 +1032,32 @@ function renderTonightView() {
       </div>
     `;
   }
+  tonightHtml = html; html = "";
 
   // ---- Recent nights, still open for rating ----
   // The last few nights (not counting tonight) each get their own full
   // rating widget, so the family can catch up on rating without having to
   // hunt through the Recipes tab for what was cooked when.
+  // A night drops off this list once you've rated that dinner (a rating
+  // saved on or after the night it was cooked), or once it's more than
+  // RATEABLE_DAYS old. A card you rate during this visit stays put until
+  // you leave the page, so it doesn't vanish while you're adding a note.
   const RATEABLE_PAST_NIGHTS = 2;
+  const RATEABLE_DAYS = 3;
+  const oldestRateableKey = dateKeyPlusDays(-RATEABLE_DAYS);
   const allKeys = Object.keys(menu)
     .filter(k => k <= TODAY_KEY && menu[k]?.recipeId)
     .sort((a, b) => b.localeCompare(a));
   const pastKeys = allKeys.filter(k => k !== TODAY_KEY);
-  const rateableKeys = pastKeys.slice(0, RATEABLE_PAST_NIGHTS);
-  const olderKeys = pastKeys.slice(RATEABLE_PAST_NIGHTS, RATEABLE_PAST_NIGHTS + 8);
+  const iRatedSince = (key) => {
+    const mine = ratings[menu[key].recipeId]?.[currentUser];
+    return !!(mine?.stars && mine.updatedAt && getDateKey(new Date(mine.updatedAt)) >= key);
+  };
+  const rateableKeys = pastKeys
+    .filter(k => k >= oldestRateableKey)
+    .filter(k => ratedThisVisit.has(menu[k].recipeId) || !iRatedSince(k))
+    .slice(0, RATEABLE_PAST_NIGHTS);
+  const olderKeys = pastKeys.filter(k => !rateableKeys.includes(k)).slice(0, 8);
 
   if (rateableKeys.length) {
     html += `<div class="section-label">Rate a recent night</div>`;
@@ -849,6 +1077,7 @@ function renderTonightView() {
       `;
     }).join("");
   }
+  recentHtml = html; html = "";
 
   // ---- Older history, summary only ----
   if (olderKeys.length) {
@@ -869,8 +1098,20 @@ function renderTonightView() {
     }).join("");
     html += `</div>`;
   }
+  historyHtml = html;
 
-  return html;
+  const section = (cls, inner) => inner ? `<section class="plan-section ${cls}">${inner}</section>` : "";
+  return `
+    <div class="plan-layout">
+      <div class="plan-col plan-col-main">
+        ${section("plan-week", weekHtml)}
+        ${section("plan-history", historyHtml)}
+      </div>
+      <div class="plan-col plan-col-side">
+        ${section("plan-tonight", tonightHtml)}
+        ${section("plan-recent", recentHtml)}
+      </div>
+    </div>`;
 }
 
 function originChipHtml(entry) {
@@ -1081,69 +1322,19 @@ function upNextSectionHtml() {
   return html;
 }
 
-function renderChooseView() {
-  let html = `<div class="banner-info">Search every recipe in the family database. Add anything you're excited to eat to the shared "Up next" list, or assign it straight to a day this week.</div>`;
-  html += `<input type="text" class="search-box" id="recipeSearch" placeholder="Search by name, ingredient, or type..." value="${escapeHtml(searchQuery)}">`;
-
-  const anyFilterActive = activeCategoryFilter || activeTempFilter || activeTagFilter;
-  html += `<div class="filter-bar">`;
-  html += filterSelectHtml(CATEGORY_FILTERS, activeCategoryFilter, "category-filter", "Category");
-  html += filterSelectHtml(TEMP_FILTERS, activeTempFilter, "temp-filter", "Temperature");
-  html += filterSelectHtml(TAG_FILTERS, activeTagFilter, "tag-filter", "Style");
-  if (anyFilterActive) html += `<span class="filter-clear" data-clear-filters>Clear filters</span>`;
-  html += `</div>`;
-
-  const q = searchQuery.trim().toLowerCase();
-
-  html += upNextSectionHtml();
-
-  // ---- Full searchable index ----
-  html += `<div class="section-label">${q || anyFilterActive ? "Search results" : "All recipes"}</div>`;
-  const matches = recipesIndex.filter(entry => {
-    const recipe = recipeDetails[entry.file];
-    if (!recipe) return false;
-    // Partial recipes (a sauce, marinade, dip, etc. meant to accompany a
-    // dish, not stand as the dinner itself) are kept out of plain browsing
-    // -- they only surface when someone searches for them by name directly.
-    if (!q && entry.partial) return false;
-    if (!recipeMatchesFilters(entry)) return false;
-    if (!q) return true;
-    return recipeSearchText(entry, recipe).includes(q);
-  });
-
-  if (!matches.length) {
-    const what = q ? `match "${escapeHtml(searchQuery)}"` : "match these filters";
-    html += `<div class="empty">No recipes ${what}.</div>`;
-  } else {
-    html += matches.map(entry => {
-      const id = recipeIdFromFile(entry.file);
-      const recipe = recipeDetails[entry.file];
-      const mins = iso8601ToMinutes(recipe.totalTime);
-      const inQueue = !!queue[id];
-      return `
-        <div class="card queue-card">
-          <div class="info">
-            <h3>${escapeHtml(recipe.name)}${originChipHtml(entry)}</h3>
-            <p class="desc">${escapeHtml(recipe.description || "")}</p>
-            <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${avgStars(id) ? '★ ' + avgStars(id).toFixed(1) : 'Not yet rated'}</span></div>
-          </div>
-          <div class="candidate-actions">
-            <button class="queue-btn ${inQueue ? 'queued' : ''}" data-queue="${id}">${inQueue ? 'Added' : 'Add'}</button>
-            ${currentUser === MENU_OWNER ? dayAssignSelectHtml(id) : ""}
-          </div>
-        </div>`;
-    }).join("");
-  }
-
-  return html;
-}
 
 function renderRecipesView() {
   // Shows every known recipe -- active, candidate, and unproven alike --
   // not just the cooked-and-rated "active" set. The Status filter below
   // (Recipes tab only, never shared with Choose) is how James narrows
   // back down to just the proven ones when he wants that shorter list.
-  let html = `<div class="filter-bar">`;
+  // Choose and New were merged in here (Dec 2026): search, the shared
+  // "Up next" list and Add are for everyone; "Assign to a day" stays
+  // James-only (MENU_OWNER), so only he sets what's cooking. New weekly
+  // finds are Status > "New finds", and can be removed/restored as before.
+  let html = `<div class="banner-info">Every recipe the family has. Search, filter, rate what you've cooked, and tap Add to put something on the shared "Up next" list. New weekly finds are under Status › New finds.</div>`;
+  html += `<input type="text" class="search-box" id="recipeSearch" placeholder="Search by name, ingredient, or type..." value="${escapeHtml(searchQuery)}">`;
+  html += `<div class="filter-bar">`;
   html += sortSelectHtml();
   html += filterSelectHtml(STATUS_FILTERS, activeStatusFilter, "status-filter", "Status");
   html += filterSelectHtml(CATEGORY_FILTERS, activeCategoryFilter, "category-filter", "Category");
@@ -1153,10 +1344,21 @@ function renderRecipesView() {
   if (anyFilterActive) html += `<span class="filter-clear" data-clear-filters>Clear filters</span>`;
   html += `</div>`;
 
+  html += upNextSectionHtml();
+
+  const q = searchQuery.trim().toLowerCase();
+  const isRemoved = entry => entry.status === "candidate" && !!overrides[recipeIdFromFile(entry.file)]?.removed;
   const all = recipesIndex.filter(entry => {
+    const recipe = recipeDetails[entry.file];
+    if (!recipe) return false;
+    if (isRemoved(entry)) return false;
+    // Partial recipes (a sauce, marinade, dip...) only show up when searched for.
+    if (!q && entry.partial) return false;
     if (activeStatusFilter && entry.status !== activeStatusFilter) return false;
-    return recipeMatchesFilters(entry);
+    if (!recipeMatchesFilters(entry)) return false;
+    return !q || recipeSearchText(entry, recipe).includes(q);
   });
+  html += `<div class="section-label">${q || anyFilterActive ? "Search results" : "All recipes"} (${all.length})</div>`;
   const freshSorted = sortRecipeEntries(all);
 
   // A change to the filters, status, or sort method (or the first time this
@@ -1164,7 +1366,7 @@ function renderRecipesView() {
   // should feel snappy. Anything else (a rating syncing in live from
   // someone else's phone) only reorders the list after a quiet period, so
   // cards don't jump around under James's thumb mid-scroll.
-  const filterSignature = JSON.stringify([activeStatusFilter, activeCategoryFilter, activeTempFilter, activeTagFilter, activeSortBy]);
+  const filterSignature = JSON.stringify([activeStatusFilter, activeCategoryFilter, activeTempFilter, activeTagFilter, activeSortBy, searchQuery]);
   let displayEntries;
 
   if (filterSignature !== recipesSortSignature) {
@@ -1202,8 +1404,7 @@ function renderRecipesView() {
   }
 
   if (!displayEntries.length) {
-    html += `<div class="empty">No recipes match these filters.</div>`;
-    return html;
+    html += `<div class="empty">No recipes ${q ? `match "${escapeHtml(searchQuery)}"` : "match these filters"}.</div>`;
   }
 
   html += displayEntries.map(entry => {
@@ -1212,74 +1413,29 @@ function renderRecipesView() {
     if (!recipe) return "";
     const mins = iso8601ToMinutes(recipe.totalTime);
 
+    const inQueue = !!queue[id];
     return `
-      <div class="card">
+      <div class="card recipe-card">
         <h3>${escapeHtml(recipe.name)}${originChipHtml(entry)}</h3>
         <p class="desc">${escapeHtml(recipe.description || "")}</p>
         <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}${recipe.recipeYield ? `<span>${escapeHtml(String(recipe.recipeYield))}</span>` : ""}</div>
-        ${ratingWidgetHtml(id, recipe)}
+        ${ratingWidgetHtml(id, recipe, { collapsibleNotes: true })}
+        <div class="card-actions">
+          <button class="queue-btn ${inQueue ? 'queued' : ''}" data-queue="${id}">${inQueue ? 'Added' : 'Add'}</button>
+          ${currentUser === MENU_OWNER ? dayAssignSelectHtml(id) : ""}
+          ${entry.status === "candidate" ? `<button class="candidate-remove-btn" data-remove="${id}" title="Not interested — hide this new find">Remove</button>` : ""}
+        </div>
       </div>`;
   }).join("");
 
-  return html;
-}
-
-// Same category labels as the Choose filters, used to group the week's
-// candidates (falls back to "Other" for anything uncategorized).
-const CATEGORY_LABELS = { chicken: "Chicken", beef: "Beef", pork: "Pork", seafood: "Seafood", vegetarian: "Vegetarian" };
-
-function renderNewView() {
-  const allCandidates = recipesIndex.filter(r => r.status === "candidate");
-  const candidates = allCandidates.filter(r => !overrides[recipeIdFromFile(r.file)]?.removed);
-  const removedCandidates = allCandidates.filter(r => overrides[recipeIdFromFile(r.file)]?.removed);
-
-  let html = `<div class="banner-info">Fresh recipe candidates James finds each Sunday — tap "Add" to put one on the shared "Up next" list. Once your family cooks and rates one, it moves into the regular rotation automatically. Not interested in one? Tap "Remove" — it won't show up again unless you bring it back.</div>`;
-
-  if (!candidates.length) {
-    html += `<div class="empty">No new candidates right now. Check back Sunday.</div>`;
-  } else {
-    // Group by category so the weekly batch reads as "3 chicken, 3 beef, ..."
-    // rather than one flat list.
-    const groups = {};
-    candidates.forEach(entry => {
-      const key = entry.category || "other";
-      (groups[key] = groups[key] || []).push(entry);
-    });
-    const orderedKeys = Object.keys(CATEGORY_LABELS).filter(k => groups[k]).concat(Object.keys(groups).filter(k => !CATEGORY_LABELS[k]));
-
-    orderedKeys.forEach(key => {
-      html += `<div class="section-label">${escapeHtml(CATEGORY_LABELS[key] || "Other")}</div>`;
-      html += groups[key].map(entry => {
-        const id = recipeIdFromFile(entry.file);
-        const recipe = recipeDetails[entry.file];
-        if (!recipe) return "";
-        const mins = iso8601ToMinutes(recipe.totalTime);
-        const inQueue = !!queue[id];
-        return `
-          <div class="card queue-card">
-            <div class="info">
-              <h3>${escapeHtml(recipe.name)}</h3>
-              <p class="desc">${escapeHtml(recipe.description || "")}</p>
-              <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}</div>
-            </div>
-            <div class="candidate-actions">
-              <button class="queue-btn ${inQueue ? 'queued' : ''}" data-queue="${id}">${inQueue ? 'Added' : 'Add'}</button>
-              <button class="candidate-remove-btn" data-remove="${id}" title="Not interested — hide this candidate">Remove</button>
-            </div>
-          </div>`;
-      }).join("");
-    });
-  }
-
-  // "Removed" candidates stay recoverable, collapsed by default so a long
-  // dismissal history doesn't clutter the tab — tap to expand and restore.
-  if (removedCandidates.length) {
-    html += `<div class="removed-toggle" data-toggle-removed>${showRemovedCandidates ? "Hide" : "Show"} removed (${removedCandidates.length}) ${showRemovedCandidates ? "▲" : "▼"}</div>`;
+  // Removed new finds stay recoverable, collapsed by default.
+  const removed = recipesIndex.filter(e => isRemoved(e) && recipeDetails[e.file]);
+  if (removed.length && !q) {
+    html += `<div class="removed-toggle" data-toggle-removed>${showRemovedCandidates ? "Hide" : "Show"} removed new finds (${removed.length}) ${showRemovedCandidates ? "▲" : "▼"}</div>`;
     if (showRemovedCandidates) {
-      html += removedCandidates.map(entry => {
+      html += removed.map(entry => {
         const id = recipeIdFromFile(entry.file);
         const recipe = recipeDetails[entry.file];
-        if (!recipe) return "";
         const mins = iso8601ToMinutes(recipe.totalTime);
         return `
           <div class="card queue-card removed-card">
@@ -1297,6 +1453,11 @@ function renderNewView() {
   return html;
 }
 
+// Same category labels as the Choose filters, used to group the week's
+// candidates (falls back to "Other" for anything uncategorized).
+const CATEGORY_LABELS = { chicken: "Chicken", beef: "Beef", pork: "Pork", seafood: "Seafood", vegetarian: "Vegetarian" };
+
+
 function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = str;
@@ -1305,10 +1466,8 @@ function escapeHtml(str) {
 
 function render() {
   if (!currentUser) return;
-  // Defensive: Choose is James-only. Even if activeView were somehow left
-  // on "choose" for someone else (stale state, a switched user, etc.),
-  // never render its content for them -- fall back to Home instead.
-  if (activeView === "choose" && currentUser !== MENU_OWNER) activeView = "tonight";
+  // Choose and New were merged into Recipes (Dec 2026).
+  if (activeView === "choose" || activeView === "new") activeView = "recipes";
   const main = document.getElementById("main");
   let html = "";
   if (firebaseStatus === "unavailable") {
@@ -1316,12 +1475,100 @@ function render() {
   }
   if (activeView === "tonight") html += renderTonightView();
   else if (activeView === "vote") html += renderVoteView();
-  else if (activeView === "choose") html += renderChooseView();
-  else if (activeView === "recipes") html += renderRecipesView();
-  else html += renderNewView();
+  else html += renderRecipesView();
+  const openMenu = main.querySelector(".ds-dd[open]")?.dataset.menuId || null;
   main.innerHTML = html;
   attachHandlers();
+  enhanceSelects(main, openMenu);
 }
+
+// ---------- Desktop menus (design system FilterBar / popover menu) ----------
+// On wide screens each native <select> in the page is hidden and replaced
+// by a design-system dropdown. Picking an option sets the hidden select's
+// value and fires its normal "change" event, so all the existing handlers
+// (filters, sort, Move to…, Assign to a day…) work unchanged. Phones keep
+// the native select and iOS's picker wheel.
+const DESKTOP_MENUS = window.matchMedia("(min-width: 900px)");
+const MENU_LABELS = {
+  "sortFilter": { label: "Sort" },
+  "statusFilter": { label: "Status" },
+  "categoryFilter": { label: "Category" },
+  "tempFilter": { label: "Temperature" },
+  "tagFilter": { label: "Style" },
+  "dayAssign": { action: "Assign to a day…" },
+  "moveMeal": { action: "Move to…" },
+};
+const CHECK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+function enhanceSelects(root, reopenId) {
+  if (!DESKTOP_MENUS.matches) return;
+  root.querySelectorAll("select").forEach(sel => {
+    const key = Object.keys(sel.dataset).find(k => MENU_LABELS[k]);
+    if (!key) return;
+    const conf = MENU_LABELS[key];
+    const menuId = key + ":" + sel.dataset[key];
+    const opts = Array.from(sel.options);
+    const isAction = !!conf.action;
+    const shown = isAction ? opts.filter(o => o.value) : opts;
+    const current = sel.value;
+    const optLabel = o => (!isAction && o.value === "" ? "All" : o.textContent);
+    const valueText = isAction ? conf.action : optLabel(sel.options[sel.selectedIndex] || opts[0]);
+    const active = !isAction && key !== "sortFilter" && current !== "";
+
+    const dd = document.createElement("details");
+    dd.className = "ds-dd" + (active ? " is-active" : "") + (isAction ? " is-action" : "");
+    dd.dataset.menuId = menuId;
+    dd.innerHTML =
+      `<summary>${isAction ? "" : `<span class="ds-dd__label">${escapeHtml(conf.label)}</span>`}<span class="ds-dd__value">${escapeHtml(valueText)}</span></summary>` +
+      `<div class="ds-dd__pop is-list" role="menu" aria-label="${escapeHtml(conf.label || conf.action)}">` +
+      shown.map(o => {
+        const on = !isAction && o.value === current;
+        return `<button type="button" class="ds-pop__opt" role="menuitemradio" aria-checked="${on}" data-value="${escapeHtml(o.value)}"><span class="ds-pop__ck">${on ? CHECK_SVG : ""}</span>${escapeHtml(optLabel(o))}</button>`;
+      }).join("") +
+      `</div>`;
+    sel.classList.add("is-enhanced");
+    sel.before(dd);
+    if (reopenId && reopenId === menuId) { dd.open = true; placeMenu(dd); }
+  });
+}
+
+function placeMenu(dd) {
+  dd.classList.remove("is-end");
+  const pop = dd.querySelector(".ds-dd__pop");
+  if (pop && pop.getBoundingClientRect().right > window.innerWidth - 8) dd.classList.add("is-end");
+}
+
+function closeMenus(except) {
+  document.querySelectorAll(".ds-dd[open]").forEach(d => { if (d !== except) d.open = false; });
+}
+
+document.addEventListener("click", (e) => {
+  const opt = e.target.closest(".ds-pop__opt");
+  if (opt) {
+    const dd = opt.closest(".ds-dd");
+    const sel = dd && dd.nextElementSibling;
+    dd.open = false;
+    if (sel && sel.tagName === "SELECT") {
+      sel.value = opt.dataset.value;
+      sel.dispatchEvent(new Event("change"));
+    }
+    return;
+  }
+  const summary = e.target.closest(".ds-dd > summary");
+  if (summary) {
+    const dd = summary.parentElement;
+    closeMenus(dd);
+    requestAnimationFrame(() => { if (dd.open) placeMenu(dd); });
+    return;
+  }
+  if (!e.target.closest(".ds-dd")) closeMenus(null);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const dd = document.querySelector(".ds-dd[open]");
+  if (dd) { dd.open = false; dd.querySelector("summary").focus(); }
+});
+DESKTOP_MENUS.addEventListener("change", () => render());
 
 function attachHandlers() {
   document.querySelectorAll("[data-move-meal]").forEach(sel => {
@@ -1457,6 +1704,13 @@ function attachHandlers() {
   document.querySelectorAll(".stars button[data-star]").forEach(btn => {
     btn.onclick = () => setRating(btn.dataset.recipe, parseInt(btn.dataset.star, 10));
   });
+  document.querySelectorAll("[data-notes-toggle]").forEach(btn => {
+    btn.onclick = () => {
+      const id = btn.dataset.notesToggle;
+      if (expandedNotes.has(id)) expandedNotes.delete(id); else expandedNotes.add(id);
+      render();
+    };
+  });
   document.querySelectorAll("[data-scale-toggle]").forEach(btn => {
     btn.onclick = () => {
       const id = btn.dataset.scaleToggle;
@@ -1499,19 +1753,8 @@ function renderNamePicker() {
 
 function showApp() {
   document.getElementById("namePicker").style.display = "none";
-  document.getElementById("app").style.display = "flex";
+  document.getElementById("app").style.display = ""; // CSS decides: flex column on phones, grid on desktop
   document.getElementById("whoLabel").textContent = currentUser;
-  // Choose (search/browse/day-assignment) is James-only -- the shared Up
-  // Next list everyone else still gets lives on Home instead (see
-  // upNextSectionHtml, called from renderTonightView).
-  const chooseBtn = document.querySelector('nav.tabs button[data-view="choose"]');
-  if (chooseBtn) chooseBtn.style.display = currentUser === MENU_OWNER ? "" : "none";
-  if (activeView === "choose" && currentUser !== MENU_OWNER) {
-    activeView = "tonight";
-    document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
-    const tonightBtn = document.querySelector('nav.tabs button[data-view="tonight"]');
-    if (tonightBtn) tonightBtn.classList.add("active");
-  }
   render();
 }
 

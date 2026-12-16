@@ -2154,6 +2154,16 @@
         "pizza",
         "quick"
       ]
+    },
+    {
+      "file": "tuscan-chicken-pasta.html",
+      "status": "candidate",
+      "category": "chicken",
+      "temp": "hot",
+      "tags": [
+        "pasta",
+        "quick"
+      ]
     }
   ]
 }

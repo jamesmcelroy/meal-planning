@@ -658,6 +658,7 @@ const RECIPES_RESORT_DEBOUNCE_MS = 1500;
 const expandedNotes = new Set(); // Recipes tab: cards whose notes are open
 let showRemovedCandidates = false; // New tab: whether the "Removed" section is expanded
 let voteExtraShown = {};       // Vote tab: category -> total recipes currently shown (defaults to 5 when unset); grows by 5 each "Show 5 more" click (session-only, not saved)
+const ratedThisVisit = new Set();   // recipeIds rated this visit: keeps their Meal Plan card visible until reload
 const expandedScaleLegends = new Set(); // recipeIds currently showing the "what do stars mean" legend
 
 const CURRENT_WEEK = getWeekKey();
@@ -840,6 +841,7 @@ function listenToOverrides() {
 async function setRating(recipeId, stars, comment) {
   if (!currentUser) return;
   if (!db) { alert("Not connected — ratings can't be saved right now. Check your internet connection."); return; }
+  if (stars) ratedThisVisit.add(recipeId);
   const ref = fb.doc(db, "ratings", recipeId);
   const existing = ratings[recipeId] || {};
   const updated = {
@@ -1036,13 +1038,26 @@ function renderTonightView() {
   // The last few nights (not counting tonight) each get their own full
   // rating widget, so the family can catch up on rating without having to
   // hunt through the Recipes tab for what was cooked when.
+  // A night drops off this list once you've rated that dinner (a rating
+  // saved on or after the night it was cooked), or once it's more than
+  // RATEABLE_DAYS old. A card you rate during this visit stays put until
+  // you leave the page, so it doesn't vanish while you're adding a note.
   const RATEABLE_PAST_NIGHTS = 2;
+  const RATEABLE_DAYS = 3;
+  const oldestRateableKey = dateKeyPlusDays(-RATEABLE_DAYS);
   const allKeys = Object.keys(menu)
     .filter(k => k <= TODAY_KEY && menu[k]?.recipeId)
     .sort((a, b) => b.localeCompare(a));
   const pastKeys = allKeys.filter(k => k !== TODAY_KEY);
-  const rateableKeys = pastKeys.slice(0, RATEABLE_PAST_NIGHTS);
-  const olderKeys = pastKeys.slice(RATEABLE_PAST_NIGHTS, RATEABLE_PAST_NIGHTS + 8);
+  const iRatedSince = (key) => {
+    const mine = ratings[menu[key].recipeId]?.[currentUser];
+    return !!(mine?.stars && mine.updatedAt && getDateKey(new Date(mine.updatedAt)) >= key);
+  };
+  const rateableKeys = pastKeys
+    .filter(k => k >= oldestRateableKey)
+    .filter(k => ratedThisVisit.has(menu[k].recipeId) || !iRatedSince(k))
+    .slice(0, RATEABLE_PAST_NIGHTS);
+  const olderKeys = pastKeys.filter(k => !rateableKeys.includes(k)).slice(0, 8);
 
   if (rateableKeys.length) {
     html += `<div class="section-label">Rate a recent night</div>`;

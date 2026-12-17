@@ -30,6 +30,9 @@
   }
   var saved = "system";
   try { saved = localStorage.getItem(THEME_KEY) || "system"; } catch(e) {}
+  // Inside the Family Dinners Mac app, the app's View › Appearance menu
+  // decides light/dark, so the page just follows it.
+  if (window.FD_NATIVE) saved = "system";
   apply(saved);
   document.addEventListener("DOMContentLoaded", function(){
     apply(saved);
@@ -160,6 +163,11 @@
   /* Phones keep the header to the title and name; they follow the phone's
      own Light/Dark setting (System). */
   @media (max-width: 899px) { .theme-seg { display: none; } }
+  /* Family Dinners Mac app: the app sets html.in-mac-app before the page
+     loads and shows the tabs, search, appearance and Switch Person as
+     native macOS controls, so the web versions are hidden there only. */
+  html.in-mac-app header.top, html.in-mac-app nav.tabs, html.in-mac-app #recipeSearch { display: none !important; }
+  html.in-mac-app #app > main { grid-row: 1 / span 2; }
 
   /* ---------- Desktop menus: HIG Foundations FilterBar dropdown (ds-dd) and
      popover menu options (ds-pop__opt), copied from the design system's
@@ -1526,6 +1534,7 @@ function render() {
   main.innerHTML = html;
   attachHandlers();
   enhanceSelects(main, openMenu);
+  notifyMacApp();
 }
 
 // ---------- Desktop menus (design system FilterBar / popover menu) ----------
@@ -1535,6 +1544,7 @@ function render() {
 // (filters, sort, Move to…, Assign to a day…) work unchanged. Phones keep
 // the native select and iOS's picker wheel.
 const DESKTOP_MENUS = window.matchMedia("(min-width: 900px)");
+const IN_MAC_APP = document.documentElement.classList.contains("in-mac-app");
 const MENU_LABELS = {
   "sortFilter": { label: "Sort" },
   "statusFilter": { label: "Status" },
@@ -1547,7 +1557,7 @@ const MENU_LABELS = {
 const CHECK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 function enhanceSelects(root, reopenId) {
-  if (!DESKTOP_MENUS.matches) return;
+  if (!DESKTOP_MENUS.matches || IN_MAC_APP) return; // the Mac app keeps native macOS menus
   root.querySelectorAll("select").forEach(sel => {
     const key = Object.keys(sel.dataset).find(k => MENU_LABELS[k]);
     if (!key) return;
@@ -1811,21 +1821,44 @@ function showApp() {
   render();
 }
 
-document.getElementById("switchUser").onclick = () => {
+function switchUser() {
   currentUser = null;
   localStorage.removeItem("familyDinners.user");
   document.getElementById("app").style.display = "none";
   document.getElementById("namePicker").style.display = "flex";
-};
+  notifyMacApp();
+}
+document.getElementById("switchUser").onclick = switchUser;
 
+function selectView(view) {
+  activeView = view;
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  render();
+  window.scrollTo(0, 0);
+}
 document.querySelectorAll("nav.tabs button").forEach(btn => {
-  btn.onclick = () => {
-    activeView = btn.dataset.view;
-    document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    render();
-  };
+  btn.onclick = () => selectView(btn.dataset.view);
 });
+
+// ---------- Family Dinners Mac app bridge ----------
+// Only does anything inside the Mac app, which shows the tabs, recipe
+// search and Switch Person as native controls and calls these functions.
+function notifyMacApp() {
+  const handler = window.webkit?.messageHandlers?.familyDinners;
+  if (!handler) return;
+  try { handler.postMessage({ view: activeView, user: currentUser, search: searchQuery }); } catch (e) {}
+}
+window.FamilyDinnersApp = {
+  setView: (view) => { if (currentUser) selectView(view); },
+  setSearch: (q) => {
+    searchQuery = q || "";
+    if (!currentUser) return;
+    if (activeView !== "recipes" && searchQuery) selectView("recipes");
+    else render();
+  },
+  switchUser,
+  refreshState: notifyMacApp,
+};
 
 // ---------- Boot ----------
 (async function init() {
@@ -1834,6 +1867,7 @@ document.querySelectorAll("nav.tabs button").forEach(btn => {
   if (currentUser && FAMILY_MEMBERS.includes(currentUser)) {
     showApp();
   }
+  notifyMacApp();
   initFirebase(); // runs in background; app is usable before this resolves
 })();
 

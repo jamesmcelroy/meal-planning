@@ -422,3 +422,95 @@ enum ShoppingList {
         "fresh cilantro": "cilantro", "sour cream": "sour cream", "heavy whipping cream": "heavy cream",
     ]
 }
+
+// MARK: - Store sections
+//
+// The headings a shopping list is grouped under, shared by the Mac Shopping
+// tab and the iPhone app so both sort every item the same way. The raw values
+// are the category names saved on everyday items (regulars/{id}.category).
+
+enum StoreSection: String, CaseIterable, Identifiable {
+    case produce = "Produce"
+    case meatSeafood = "Meat and seafood"
+    case dairyEggs = "Dairy and eggs"
+    case bakery = "Bakery"
+    case pantry = "Pantry"
+    case frozen = "Frozen"
+    case snacks = "Snacks"
+    case drinks = "Drinks"
+    case household = "Household"
+    case other = "Other"
+
+    var id: String { rawValue }
+    var title: String { rawValue }
+
+    /// SF Symbol shown beside the heading.
+    var symbol: String {
+        switch self {
+        case .produce: return "carrot"
+        case .meatSeafood: return "fish"
+        case .dairyEggs: return "cup.and.saucer"
+        case .bakery: return "birthday.cake"
+        case .pantry: return "cabinet"
+        case .frozen: return "snowflake"
+        case .snacks: return "popcorn"
+        case .drinks: return "wineglass"
+        case .household: return "house"
+        case .other: return "basket"
+        }
+    }
+
+    /// A saved category name ("Dairy and eggs"), or .other for anything unknown.
+    init(category: String) { self = StoreSection(rawValue: category) ?? .other }
+}
+
+extension ShoppingList {
+    /// Which store section an item belongs in, from its name or key
+    /// ("2 lb chicken thighs", "chicken broth", "Bananas").
+    /// Checked in order: frozen, household, drinks, then packaged/pantry
+    /// wording (so "chicken broth" is Pantry, not Meat), snacks, dairy, meat,
+    /// bakery, produce. Recipe items nothing matches go in Pantry.
+    static func section(for name: String) -> StoreSection {
+        let text = " " + name.lowercased()
+            .replacingOccurrences(of: "-", with: " ")
+            .components(separatedBy: CharacterSet.letters.union(.whitespaces).inverted).joined(separator: " ")
+            + " "
+        let words = Set(text.split(separator: " ").map { singular(String($0)) })
+        func has(_ set: Set<String>) -> Bool { !words.isDisjoint(with: set) }
+        func phrase(_ list: [String]) -> Bool { list.contains { text.contains(" " + $0 + " ") || text.contains(" " + $0 + "s ") } }
+
+        if words.contains("frozen") { return .frozen }
+        if has(sectionHousehold) || phrase(["paper towel", "toilet paper", "trash bag", "aluminum foil", "plastic wrap", "dish soap"]) { return .household }
+        if has(sectionDrinks) { return .drinks }
+        if phrase(["peanut butter", "coconut milk", "coconut cream", "cream of mushroom", "cream of chicken", "evaporated milk",
+                   "condensed milk", "black pepper", "pepper flake", "red pepper flake", "bread crumb", "tomato paste", "tomato sauce"])
+            || has(sectionPantry) || has(spiceWords) || pantryNames.contains(matchKey(name.lowercased())) { return .pantry }
+        if has(sectionSnacks) { return .snacks }
+        if phrase(["sour cream", "cream cheese", "half and half", "heavy cream", "whipping cream"]) || has(sectionDairy) { return .dairyEggs }
+        if has(sectionMeat) { return .meatSeafood }
+        if has(sectionBakery) || phrase(["english muffin"]) { return .bakery }
+        if phrase(["green bean", "snap pea", "snow pea", "sweet potato", "bok choy"]) || has(sectionProduce) { return .produce }
+        return .pantry
+    }
+
+    static let sectionHousehold: Set<String> = ["napkin", "towel", "tissue", "detergent", "soap", "sponge", "foil", "battery", "bleach", "shampoo", "toothpaste", "lightbulb", "ziploc"]
+    static let sectionDrinks: Set<String> = ["wine", "beer", "soda", "seltzer", "coffee", "tea", "juice", "lemonade", "kombucha", "sake", "vodka", "rum", "bourbon", "whiskey", "brandy", "sherry", "claret"]
+    static let sectionPantry: Set<String> = ["broth", "stock", "bouillon", "soup", "sauce", "paste", "canned", "can", "jar", "dried", "dry", "powder", "seasoning",
+        "oil", "vinegar", "rice", "pasta", "noodle", "spaghetti", "penne", "linguine", "fettuccine", "macaroni", "orzo", "couscous", "quinoa",
+        "flour", "sugar", "honey", "syrup", "molasses", "mustard", "ketchup", "mayonnaise", "mayo", "salsa", "relish", "pickle", "olive", "caper",
+        "lentil", "chickpea", "beans", "oat", "oats", "cereal", "granola", "extract", "yeast", "cornmeal", "panko", "crumb", "salt", "spice",
+        "sriracha", "hoisin", "gochujang", "tahini", "nut", "almond", "pecan", "walnut", "cashew", "peanut", "raisin", "chocolate", "cocoa",
+        "gelatin", "jello", "pudding", "tuna", "sardine", "anchovy"]
+    static let sectionSnacks: Set<String> = ["chip", "chips", "cracker", "cookie", "pretzel", "popcorn"]
+    static let sectionDairy: Set<String> = ["milk", "butter", "cream", "yogurt", "cheese", "egg", "buttermilk", "parmesan", "mozzarella", "cheddar",
+        "feta", "ricotta", "gruyere", "brie", "swiss", "provolone", "margarine", "creamer"]
+    static let sectionMeat: Set<String> = ["chicken", "beef", "pork", "turkey", "sausage", "bacon", "ham", "lamb", "veal", "steak", "shrimp", "salmon",
+        "fish", "cod", "tilapia", "halibut", "haddock", "scallop", "mussel", "clam", "crab", "lobster", "prosciutto", "chorizo", "kielbasa",
+        "pepperoni", "salami", "mahi", "rib", "brisket", "roast", "meatball", "meat", "tenderloin", "chop", "thigh", "drumstick", "wing", "breast"]
+    static let sectionBakery: Set<String> = ["bread", "roll", "bun", "baguette", "pita", "naan", "croissant", "bagel", "ciabatta", "tortilla", "loaf", "flatbread", "biscuit"]
+    static let sectionProduce: Set<String> = freshWords.subtracting(["chicken", "beef", "pork", "turkey", "sausage", "bacon", "ham", "shrimp", "salmon",
+        "fish", "steak", "butter", "cream", "milk", "yogurt", "cheese", "parmesan", "egg", "buttermilk", "juice", "bean", "pea"])
+        .union(["banana", "berry", "strawberry", "blueberry", "raspberry", "grape", "pear", "peach", "mango", "pineapple", "melon", "watermelon",
+                "arugula", "asparagus", "eggplant", "cauliflower", "radish", "beet", "sprout", "romaine", "herb", "lemongrass", "rhubarb",
+                "cranberry", "cherry", "plum", "kiwi", "fruit", "salad", "greens"])
+}

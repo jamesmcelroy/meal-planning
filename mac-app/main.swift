@@ -1,5 +1,6 @@
 import Cocoa
 import WebKit
+import EventKit
 
 let appName = "McElroy Family Dinners"
 let defaultHome = URL(string: "https://jamesmcelroy.github.io/meal-planning/")!
@@ -431,6 +432,243 @@ final class PeopleSheetController: NSWindowController, NSTableViewDataSource, NS
     }
 }
 
+
+// MARK: - Calendars (Apple's Calendar data, read on this Mac)
+// The person picks calendars in Settings; their events for the week shown on
+// Meal Plan go to the page (FamilyDinnersApp.setCalendarEvents). Nothing is
+// saved anywhere but this Mac. Days follow US Eastern time, like the page.
+final class CalendarFeed {
+    let store = EKEventStore()
+    var onChange: (() -> Void)?
+    static let selectedKey = "calendarIDs"
+    let zone = TimeZone(identifier: "America/New_York")!
+
+    init() {
+        NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
+            self?.onChange?()
+        }
+    }
+
+    var status: EKAuthorizationStatus { EKEventStore.authorizationStatus(for: .event) }
+    var hasAccess: Bool {
+        if #available(macOS 14.0, *) { return status == .fullAccess }
+        return status.rawValue == 3 // .authorized before macOS 14
+    }
+    var wasRefused: Bool { status == .denied || status == .restricted }
+
+    func requestAccess(_ done: @escaping () -> Void) {
+        let finish: (Bool, Error?) -> Void = { [weak self] _, _ in
+            DispatchQueue.main.async { self?.store.reset(); done(); self?.onChange?() }
+        }
+        if #available(macOS 14.0, *) { store.requestFullAccessToEvents(completion: finish) }
+        else { store.requestAccess(to: .event, completion: finish) }
+    }
+
+    var selectedIDs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.selectedKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: Self.selectedKey) }
+    }
+    // Apple notes a calendar's identifier can change after a full sync, so each
+    // choice is also kept as "account / name" and matched either way.
+    static let selectedNamesKey = "calendarNames"
+    var selectedNames: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.selectedNamesKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: Self.selectedNamesKey) }
+    }
+    static func nameKey(_ c: EKCalendar) -> String { (c.source?.title ?? "Other") + " / " + c.title }
+    func isSelected(_ c: EKCalendar) -> Bool {
+        selectedIDs.contains(c.calendarIdentifier) || selectedNames.contains(Self.nameKey(c))
+    }
+    func setSelected(_ c: EKCalendar, _ on: Bool) {
+        var ids = selectedIDs, names = selectedNames
+        if on { ids.insert(c.calendarIdentifier); names.insert(Self.nameKey(c)) }
+        else { ids.remove(c.calendarIdentifier); names.remove(Self.nameKey(c)) }
+        selectedIDs = ids; selectedNames = names
+        onChange?()
+    }
+
+    /// Calendars grouped by account (iCloud, On My Mac, …), in Calendar's order.
+    func groupedCalendars() -> [(account: String, calendars: [EKCalendar])] {
+        guard hasAccess else { return [] }
+        var order: [String] = [], groups: [String: [EKCalendar]] = [:]
+        for c in store.calendars(for: .event) {
+            let a = c.source?.title ?? "Other"
+            if groups[a] == nil { order.append(a) }
+            groups[a, default: []].append(c)
+        }
+        return order.map { ($0, groups[$0]!.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }) }
+    }
+
+    static func hex(_ c: NSColor?) -> String {
+        guard let c = c?.usingColorSpace(.sRGB) else { return "#8e8e93" }
+        return String(format: "#%02x%02x%02x", Int(round(c.redComponent * 255)), Int(round(c.greenComponent * 255)), Int(round(c.blueComponent * 255)))
+    }
+
+    /// Events on each day ("YYYY-MM-DD") from the chosen calendars.
+    func events(for dayKeys: [String]) -> [String: [[String: String]]] {
+        guard hasAccess, !dayKeys.isEmpty else { return [:] }
+        let cals = store.calendars(for: .event).filter { isSelected($0) }
+        guard !cals.isEmpty else { return [:] }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let keyFmt = DateFormatter()
+        keyFmt.calendar = cal; keyFmt.timeZone = zone; keyFmt.locale = Locale(identifier: "en_US_POSIX"); keyFmt.dateFormat = "yyyy-MM-dd"
+        let timeFmt = DateFormatter()
+        timeFmt.timeZone = zone; timeFmt.locale = Locale(identifier: "en_US"); timeFmt.dateFormat = "h:mm a"
+        let days = dayKeys.compactMap { k in keyFmt.date(from: k).map { (key: k, start: $0, end: cal.date(byAdding: .day, value: 1, to: $0)!) } }
+        guard let first = days.map(\.start).min(), let last = days.map(\.end).max() else { return [:] }
+        let found = store.events(matching: store.predicateForEvents(withStart: first, end: last, calendars: cals))
+        var out: [String: [(sort: Date, allDay: Bool, item: [String: String])]] = [:]
+        for ev in found {
+            guard let s = ev.startDate, let e = ev.endDate else { continue }
+            for d in days where s < d.end && (e > d.start || (e == s && s >= d.start)) {
+                let time: String
+                if ev.isAllDay { time = "All day" }
+                else if s >= d.start { time = timeFmt.string(from: s).replacingOccurrences(of: ":00 ", with: " ") }
+                else { time = "Until " + timeFmt.string(from: e).replacingOccurrences(of: ":00 ", with: " ") }
+                let title = (ev.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                out[d.key, default: []].append((s, ev.isAllDay, [
+                    "title": title.isEmpty ? "Busy" : title, "time": time,
+                    "color": Self.hex(ev.calendar?.color), "calendar": ev.calendar?.title ?? ""]))
+            }
+        }
+        return out.mapValues { list in
+            list.sorted { ($0.allDay ? 0 : 1, $0.sort) < ($1.allDay ? 0 : 1, $1.sort) }.map(\.item)
+        }
+    }
+}
+
+// Settings › Calendars: a native list of the Mac's calendars with checkboxes.
+final class CalendarSettingsController: NSWindowController {
+    let feed: CalendarFeed
+    let stack = NSStackView()
+
+    init(feed: CalendarFeed) {
+        self.feed = feed
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 460),
+                         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        w.title = "Calendars"
+        w.minSize = NSSize(width: 360, height: 260)
+        w.isReleasedWhenClosed = false
+        super.init(window: w)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let doc = FlippedView(); doc.translatesAutoresizingMaskIntoConstraints = false
+        doc.addSubview(stack)
+        let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.documentView = doc
+        w.contentView = scroll
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: doc.topAnchor), stack.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: doc.trailingAnchor), stack.bottomAnchor.constraint(equalTo: doc.bottomAnchor),
+            doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+        ])
+        w.center()
+        reload()
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    final class FlippedView: NSView { override var isFlipped: Bool { true } }
+
+    func label(_ text: String, bold: Bool = false, secondary: Bool = false) -> NSTextField {
+        let t = NSTextField(wrappingLabelWithString: text)
+        t.font = bold ? .boldSystemFont(ofSize: NSFont.systemFontSize) : .systemFont(ofSize: secondary ? NSFont.smallSystemFontSize : NSFont.systemFontSize)
+        if secondary { t.textColor = .secondaryLabelColor }
+        t.preferredMaxLayoutWidth = 360
+        return t
+    }
+
+    /// A 14-pt rounded square in the calendar's color; checked adds a check mark.
+    static func box(_ color: NSColor?, checked: Bool) -> NSImage {
+        let fill = (color ?? .systemGray).usingColorSpace(.sRGB) ?? .systemGray
+        let lum = 0.299 * fill.redComponent + 0.587 * fill.greenComponent + 0.114 * fill.blueComponent
+        // 14-pt box plus 7 pt of clear space, so the name starts 10 pt after the box like Calendar.
+        let img = NSImage(size: NSSize(width: 21, height: 14), flipped: false) { _ in
+            let rect = NSRect(x: 0, y: 0, width: 14, height: 14).insetBy(dx: 0.5, dy: 0.5)
+            let path = NSBezierPath(roundedRect: rect, xRadius: 3.5, yRadius: 3.5)
+            fill.setFill(); path.fill()
+            // A hairline edge so very light calendars (white, pale yellow) still show a box.
+            NSColor.black.withAlphaComponent(lum > 0.8 ? 0.35 : 0.12).setStroke(); path.lineWidth = 1; path.stroke()
+            if checked {
+                let m = NSBezierPath()
+                m.move(to: NSPoint(x: 3.6, y: 7.2)); m.line(to: NSPoint(x: 6.0, y: 4.6)); m.line(to: NSPoint(x: 10.6, y: 9.8))
+                m.lineWidth = 2; m.lineCapStyle = .round; m.lineJoinStyle = .round
+                (lum > 0.8 ? NSColor.black : NSColor.white).setStroke(); m.stroke()
+            }
+            return true
+        }
+        img.accessibilityDescription = nil
+        return img
+    }
+
+    func reload() {
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        stack.addArrangedSubview(label("Show events on Meal Plan", bold: true))
+        stack.addArrangedSubview(label("Each night shows the events from the calendars you check. Only this Mac sees them; nothing is uploaded.", secondary: true))
+        stack.setCustomSpacing(14, after: stack.arrangedSubviews.last!)
+        if !feed.hasAccess {
+            if feed.wasRefused {
+                stack.addArrangedSubview(label("\(appName) isn't allowed to read your calendars. Turn it on in System Settings › Privacy & Security › Calendars."))
+                stack.addArrangedSubview(NSButton(title: "Open Privacy Settings", target: self, action: #selector(openPrivacy)))
+            } else {
+                stack.addArrangedSubview(label("To show events, allow \(appName) to read your calendars. macOS will ask once."))
+                let b = NSButton(title: "Allow Access to Calendars…", target: self, action: #selector(askAccess))
+                b.keyEquivalent = "\r"
+                stack.addArrangedSubview(b)
+            }
+            return
+        }
+        let groups = feed.groupedCalendars()
+        if groups.isEmpty { stack.addArrangedSubview(label("No calendars found on this Mac.", secondary: true)) }
+        // Spacing measured from Calendar's sidebar: a row every 32 pt, the account
+        // name 32 pt above its first box, and 13 pt more between accounts.
+        func row(_ v: NSView) -> NSView {
+            let r = NSView(); r.translatesAutoresizingMaskIntoConstraints = false
+            v.translatesAutoresizingMaskIntoConstraints = false; r.addSubview(v)
+            NSLayoutConstraint.activate([
+                r.heightAnchor.constraint(equalToConstant: 32),
+                v.leadingAnchor.constraint(equalTo: r.leadingAnchor), v.trailingAnchor.constraint(lessThanOrEqualTo: r.trailingAnchor),
+                v.centerYAnchor.constraint(equalTo: r.centerYAnchor)])
+            return r
+        }
+        if let intro = stack.arrangedSubviews.last { stack.setCustomSpacing(6, after: intro) }
+        for (gi, g) in groups.enumerated() {
+            let head = NSTextField(labelWithString: g.account)
+            head.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+            head.textColor = .secondaryLabelColor
+            if gi > 0, let prev = stack.arrangedSubviews.last { stack.setCustomSpacing(13, after: prev) }
+            stack.addArrangedSubview(row(head))
+            stack.setCustomSpacing(0, after: stack.arrangedSubviews.last!)
+            for c in g.calendars {
+                let b = NSButton(checkboxWithTitle: c.title, target: self, action: #selector(toggled(_:)))
+                b.state = feed.isSelected(c) ? .on : .off
+                // Like Calendar's own list: the box is always the calendar's color, with a
+                // white check when on. Still a real checkbox (keyboard, VoiceOver).
+                b.image = Self.box(c.color, checked: false)
+                b.alternateImage = Self.box(c.color, checked: true)
+                b.imagePosition = .imageLeading
+                b.imageHugsTitle = true
+                b.identifier = NSUserInterfaceItemIdentifier(c.calendarIdentifier)
+                b.setAccessibilityLabel("Show \(c.title) on Meal Plan")
+                stack.addArrangedSubview(row(b))
+                stack.setCustomSpacing(0, after: stack.arrangedSubviews.last!)
+            }
+        }
+    }
+
+    @objc func toggled(_ b: NSButton) {
+        guard let id = b.identifier?.rawValue, let c = feed.store.calendar(withIdentifier: id) else { return }
+        feed.setSelected(c, b.state == .on)
+    }
+    @objc func askAccess() { feed.requestAccess { [weak self] in self?.reload() } }
+    @objc func openPrivacy() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
                          WKScriptMessageHandler, NSToolbarDelegate, NSSearchFieldDelegate {
     var window: NSWindow!
@@ -456,12 +694,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var recipeWindows: [String: RecipeWindowController] = [:]
     var people = PeopleState()
     var peopleSheet: PeopleSheetController?
+    let calendarFeed = CalendarFeed()
+    var calendarSettings: CalendarSettingsController?
+    var weekDays: [String] = []
+    var lastEventsJSON = ""
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // For testing a local copy: launch with  -homeURL http://localhost:PORT/
         if let s = UserDefaults.standard.string(forKey: "homeURL"), let u = URL(string: s) { homeURL = u }
         applyAppearance(UserDefaults.standard.string(forKey: "appearance") ?? "system")
         buildMenu()
+        calendarFeed.onChange = { [weak self] in self?.pushCalendarEvents(); self?.calendarSettings?.reload() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.checkForUpdates(userAsked: false) }
 
         let config = WKWebViewConfiguration()
@@ -633,6 +876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             peopleSheet?.update(people, me: body["user"] as? String)
         }
         if let m = body["recipeMode"] as? String { currentRecipeMode = m }
+        if let wd = body["weekDays"] as? [String], wd != weekDays { weekDays = wd; pushCalendarEvents() }
         currentView = body["view"] as? String ?? currentView
         currentUser = body["user"] as? String
         if let s = body["search"] as? String, let field = searchItem?.searchField,
@@ -787,6 +1031,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.beginSheet(s.window!) { [weak self] _ in self?.peopleSheet = nil }
     }
 
+    // MARK: Calendars
+    func pushCalendarEvents() {
+        let events = calendarFeed.events(for: weekDays)
+        guard let data = try? JSONSerialization.data(withJSONObject: events, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8), json != lastEventsJSON else { return }
+        lastEventsJSON = json
+        callPage("window.FamilyDinnersApp && FamilyDinnersApp.setCalendarEvents && FamilyDinnersApp.setCalendarEvents(\(json))")
+    }
+    @objc func showCalendarSettings() {
+        if calendarSettings == nil { calendarSettings = CalendarSettingsController(feed: calendarFeed) }
+        calendarSettings?.reload()
+        calendarSettings?.showWindow(nil)
+        calendarSettings?.window?.makeKeyAndOrderFront(nil)
+    }
+
     @objc func switchPerson() {
         if onFamilyPage { callPage("window.FamilyDinnersApp && FamilyDinnersApp.switchUser()") }
     }
@@ -799,6 +1058,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             updateControls()
             return
         }
+        // A fresh page has no events yet; send them again when it reports its week.
+        weekDays = []; lastEventsJSON = ""
         // Don't start with a field focused (WebKit would pop open the date picker).
         callPage("document.activeElement && document.activeElement !== document.body && document.activeElement.blur()")
         if let v = pendingView { pendingView = nil; callPage("window.FamilyDinnersApp && FamilyDinnersApp.setView(\(jsString(v)))") }
@@ -990,6 +1251,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         add(appName, [
             item("About \(appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
             item("Check for Updates…", #selector(checkForUpdatesMenu), "", mine: true),
+            .separator(),
+            item("Settings…", #selector(showCalendarSettings), ",", mine: true),
             .separator(),
             item("Hide \(appName)", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),

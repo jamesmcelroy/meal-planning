@@ -34,7 +34,11 @@ Needs the Xcode command-line tools (`xcode-select --install`).
     cd meal-planning/mac-app
     ./build.sh
 
-That builds the app and installs it in /Applications. Rebuild only when the
+That builds the app and installs it in /Applications. It signs with a Developer ID
+certificate if the Mac has one, otherwise an Apple Development certificate (free,
+renew yearly in Xcode), otherwise ad-hoc. A stable certificate keeps macOS from
+asking for calendar access again after each update; only Developer ID plus
+notarization would also remove the "Open Anyway" step on other Macs. Rebuild only when the
 files in this folder change.
 
 ## How it works with the site

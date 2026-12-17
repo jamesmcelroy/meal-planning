@@ -253,6 +253,43 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
     // MARK: Data
     /// Called when the tab appears, and after the plan changes.
     var lastData: NSDictionary?
+    /// Saves a change to the family's shared pantry (op: learn, forget, always, unalways, import).
+    var pantryChange: ((_ op: String, _ key: String, _ name: String) -> Void)?
+    /// True once the shared pantry has loaded; until then (or outside the family) it stays on this Mac.
+    var sharedPantry = false
+
+    func applySharedPantry(_ p: [String: Any]) {
+        let items = p["items"] as? [String: String] ?? [:]
+        let always = Set(p["always"] as? [String] ?? [])
+        var merged = items, mergedAlways = always
+        // The first time, move what this Mac learned on its own into the shared pantry.
+        let flag = "shoppingPantryMoved"
+        if !UserDefaults.standard.bool(forKey: flag) {
+            let localItems = state.pantry.filter { items[$0.key] == nil && !always.contains($0.key) }
+            let localAlways = state.notPantry.subtracting(always).filter { items[$0] == nil }
+            if !localItems.isEmpty || !localAlways.isEmpty,
+               let json = try? JSONSerialization.data(withJSONObject: ["items": localItems, "always": Array(localAlways)]),
+               let text = String(data: json, encoding: .utf8) {
+                pantryChange?("import", "", text)
+            }
+            merged.merge(localItems) { a, _ in a }
+            mergedAlways.formUnion(localAlways)
+            UserDefaults.standard.set(true, forKey: flag)
+        }
+        sharedPantry = true
+        state.pantry = merged
+        state.notPantry = mergedAlways
+        state.save()
+    }
+
+    /// Sends what changed in the pantry between two states to the shared pantry.
+    func pushPantryDiff(from old: ShoppingState) {
+        guard sharedPantry, let send = pantryChange else { return }
+        for k in state.notPantry.subtracting(old.notPantry) { send("always", k, "") }
+        for (k, name) in state.pantry where old.pantry[k] != name { send("learn", k, name) }
+        for k in old.notPantry.subtracting(state.notPantry) where state.pantry[k] == nil { send("unalways", k, "") }
+        for k in old.pantry.keys where state.pantry[k] == nil && !state.notPantry.contains(k) { send("forget", k, "") }
+    }
     @objc func reloadQuietly() {
         fetch?(state.added) { [weak self] data in
             guard let self, let data, (data as NSDictionary) != self.lastData else { return }
@@ -269,6 +306,7 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     func setChoices(_ data: [String: Any]) {
+        if let p = data["pantry"] as? [String: Any] { applySharedPantry(p) }
         func recipes(_ key: String) -> [(ShoppingRecipe, String)] {
             (data[key] as? [[String: Any]] ?? []).map {
                 (ShoppingRecipe(file: $0["file"] as? String ?? "", name: $0["name"] as? String ?? "",
@@ -544,6 +582,7 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
             }
         }
         state.save()
+        pushPantryDiff(from: before)
         view.window?.undoManager?.registerUndo(withTarget: self) { vc in vc.restore(before) }
         view.window?.undoManager?.setActionName(on ? "Check" : "Uncheck")
         let selection = itemTable.selectedRowIndexes
@@ -552,7 +591,9 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
     }
     func restore(_ s: ShoppingState) {
         let now = state
-        state = s; state.save(); rebuildItems()
+        state = s; state.save()
+        pushPantryDiff(from: now)
+        rebuildItems()
         view.window?.undoManager?.registerUndo(withTarget: self) { vc in vc.restore(now) }
     }
 
@@ -652,6 +693,7 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         let before = state
         for k in keys { state.pantry[k] = nil; state.notPantry.insert(k); state.staplesOn.remove(k); state.removed.remove(k) }
         state.save()
+        pushPantryDiff(from: before)
         view.window?.undoManager?.registerUndo(withTarget: self) { vc in vc.restore(before) }
         view.window?.undoManager?.setActionName("Always Put on the List")
         rebuildItems()
@@ -664,6 +706,7 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
             guard let self else { return }
             let before = self.state
             self.state.pantry = pantry; self.state.notPantry = notPantry; self.state.save()
+            self.pushPantryDiff(from: before)
             self.view.window?.undoManager?.registerUndo(withTarget: self) { vc in vc.restore(before) }
             self.view.window?.undoManager?.setActionName("Change Pantry")
             self.rebuildItems()

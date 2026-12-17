@@ -1071,7 +1071,7 @@ let searchQuery = "";
 let activeCategoryFilter = null;   // e.g. "chicken", "beef", "seafood", "pork", "sausage", "vegetarian"
 let activeTempFilter = null;       // "hot" | "cold"
 let activeTagFilter = null;        // e.g. "quick", "slow-cooker", "one-pan", "salad", "soup", "pasta", "grill", "casserole"
-let activeStatusFilter = null;     // Recipes tab only: "active" | "candidate" | "unproven" -- never affects Choose
+let activeStatusFilter = null;     // Recipes tab only: "active" | "candidate" | "handwritten" -- never affects Choose
 let activeSortBy = "rating";       // Recipes tab only: "rating" | "name" | "quickest"
 // Recipes tab resort debouncing -- ratings sync live from every family
 // member's device, and resorting the instant one comes in (while someone's
@@ -2136,7 +2136,7 @@ const TEMP_FILTERS = [
 const STATUS_FILTERS = [
   { value: "active", label: "Cooked & rated" },
   { value: "candidate", label: "New finds" },
-  { value: "unproven", label: "From AnyList" },
+  { value: "handwritten", label: "Hand-written" },
 ];
 // "Anything else" filter dimension: a small set of prep-style tags that are
 // actually useful for a busy weeknight (how fast/hands-off it is, or what
@@ -2271,8 +2271,10 @@ function renderRecipesView() {
     if (!recipe) return false;
     if (isRemoved(entry)) return false;
     // Partial recipes (a sauce, marinade, dip...) only show up when searched for.
-    if (!q && entry.partial) return false;
-    if (activeStatusFilter && entry.status !== activeStatusFilter) return false;
+    // ...except under Hand-written, which shows every family card, sides and baking too.
+    const handwrittenOnly = activeStatusFilter === "handwritten";
+    if (!q && entry.partial && !handwrittenOnly) return false;
+    if (handwrittenOnly ? !entry.handwritten : (activeStatusFilter && entry.status !== activeStatusFilter)) return false;
     if (!recipeMatchesFilters(entry)) return false;
     return !q || recipeSearchText(entry, recipe).includes(q);
   });
@@ -2817,7 +2819,7 @@ document.querySelectorAll("nav.tabs button").forEach(btn => {
 const macScope = { recipes: "all", vote: "all" };
 const macSelected = { recipes: null, vote: null };
 let macFocusList = false;
-const MAC_STATUS_LABEL = { active: "Cooked & rated", candidate: "New find", unproven: "From AnyList" };
+const MAC_STATUS_LABEL = { active: "Cooked & rated", candidate: "New find", unproven: "Not yet tried" };
 const MAC_SYMBOLS = {
   chicken: "bird", beef: "fork.knife", pork: "fork.knife", seafood: "fish", vegetarian: "leaf",
   quick: "hare", "slow-cooker": "timer", "one-pan": "frying.pan", grill: "flame", pasta: "fork.knife",
@@ -2839,8 +2841,9 @@ function macRecipeEntries(scope, q) {
     if (kind === "removed") { if (!macIsRemoved(entry)) return false; }
     else if (macIsRemoved(entry)) return false;
     // Partial recipes (a sauce, marinade, dip...) only show up when searched for.
-    if (!q && entry.partial && kind !== "upnext") return false;
+    if (!q && entry.partial && kind !== "upnext" && kind !== "handwritten") return false;
     if (kind === "upnext" && !queue[id]) return false;
+    if (kind === "handwritten" && !entry.handwritten) return false;
     if (kind === "status" && entry.status !== val) return false;
     if (kind === "category" && entry.category !== val) return false;
     if (kind === "tag" && !(entry.tags || []).includes(val)) return false;
@@ -2872,7 +2875,7 @@ function macSidebar() {
       item("upnext", "Up Next", "list.bullet", n("upnext")),
       item("status:active", "Cooked & Rated", "star", n("status:active")),
       item("status:candidate", "New Finds", "sparkles", n("status:candidate")),
-      item("status:unproven", "From AnyList", "tray", n("status:unproven")),
+      item("handwritten", "Hand-written", "pencil", n("handwritten")),
     ];
     const removed = n("removed");
     if (removed || macScope.recipes === "removed") library.push(item("removed", "Removed", "xmark.bin", removed));

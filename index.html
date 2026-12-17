@@ -425,6 +425,22 @@
   .candidate-actions{flex:0 0 132px;width:132px}
   .candidate-actions .filter-select{width:100%;min-width:0;text-overflow:ellipsis}
   .week-item select{flex:0 0 124px;width:124px;text-overflow:ellipsis}
+  /* Planner actions (Move to…, Add meal…) look like links, not pills, to keep
+     the week quiet. They're still real <select>s, so phones get the picker
+     wheel and the Mac app gets a native menu. */
+  .week-item select.link-select{
+    height:auto;padding:4px 0;background:none;border-radius:0;
+    color:var(--accent-blue);font-size:13px;line-height:18px;font-weight:600;letter-spacing:-0.08px;
+    text-align:right;text-align-last:right;cursor:pointer;flex:0 0 96px;width:96px;
+  }
+  .week-item select.link-select:hover{text-decoration:underline}
+  .week-item .ds-dd.is-action > summary{
+    min-height:0;padding:4px 0;background:none;border-radius:0;
+    color:var(--accent-blue);font-size:13px;line-height:18px;font-weight:600;letter-spacing:-0.08px;
+  }
+  .week-item .ds-dd.is-action > summary::after{content:none}
+  .week-item .ds-dd.is-action > summary:hover{text-decoration:underline}
+  .ds-pop__group{padding:10px 12px 4px;font-size:12px;line-height:16px;font-weight:600;color:var(--label-secondary-aa);text-transform:uppercase;letter-spacing:0.02em}
   .plan-week{order:1} .plan-tonight{order:2} .plan-recent{order:3} .plan-history{order:4}
 
   /* ---------- Desktop / wide screens (900px and up) ----------
@@ -507,6 +523,8 @@
     .plan-week .week-item .wname{flex:1;text-align:left;font-size:17px;line-height:22px;letter-spacing:-0.43px;font-weight:600} /* headline */
     .plan-week .week-item .wname.unset{font-weight:400}
     .plan-week .week-item select, .plan-week .week-item .ds-dd{flex:none;width:100%;max-width:none}
+    .plan-week .week-item select.link-select{text-align:left;text-align-last:left;margin-top:auto}
+    .plan-week .week-item .ds-dd.is-action{margin-top:auto}
     .filter-bar .ds-dd__value{max-width:180px}
   }
 
@@ -795,7 +813,24 @@ function moveMealSelectHtml(fromKey, recipeId) {
     }
     return `<option value="${key}">${escapeHtml(friendlyDateLabel(key) + suffix)}</option>`;
   }).join("");
-  return `<select data-move-meal="${fromKey}"><option value="">Move to…</option>${options}</select>`;
+  return `<select class="link-select" data-move-meal="${fromKey}" aria-label="Move this dinner to another day"><option value="">Move to…</option>${options}</select>`;
+}
+
+function addMealSelectHtml(dateKey) {
+  // Lets James put a recipe on an empty day right from the planner. The
+  // shared "Up next" list comes first, then every recipe A–Z (skipping new
+  // finds that were removed). One-shot, like Move to…
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const named = recipesIndex
+    .filter(e => !(e.status === "candidate" && overrides[recipeIdFromFile(e.file)]?.removed))
+    .map(e => ({ id: recipeIdFromFile(e.file), name: recipeDetails[e.file]?.name }))
+    .filter(r => r.name);
+  const upNext = named.filter(r => queue[r.id]).sort(byName);
+  const all = [...named].sort(byName);
+  const opt = r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`;
+  return `<select class="link-select" data-add-meal="${dateKey}" aria-label="Add a dinner for ${escapeHtml(friendlyDateLabel(dateKey))}"><option value="">Add meal…</option>` +
+    (upNext.length ? `<optgroup label="Up next">${upNext.map(opt).join("")}</optgroup>` : "") +
+    `<optgroup label="All recipes">${all.map(opt).join("")}</optgroup></select>`;
 }
 
 function recipeIdFromFile(file) {
@@ -1073,6 +1108,7 @@ function renderTonightView() {
       <div class="week-item">
         <span class="wdate${isToday ? " today" : ""}">${escapeHtml(label)}</span>
         <span class="wname${dayRecipe ? "" : " unset"}">${dayRecipe ? escapeHtml(dayRecipe.name) : "Not set"}</span>
+        ${currentUser === MENU_OWNER && !dayRecipeId ? addMealSelectHtml(key) : ""}
       </div>`;
   }).join("");
   html += `</div>`;
@@ -1559,6 +1595,7 @@ const MENU_LABELS = {
   "tagFilter": { label: "Style" },
   "dayAssign": { action: "Assign to a day…" },
   "moveMeal": { action: "Move to…" },
+  "addMeal": { action: "Add meal…" },
 };
 const CHECK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
@@ -1583,9 +1620,16 @@ function enhanceSelects(root, reopenId) {
     dd.innerHTML =
       `<summary>${isAction ? "" : `<span class="ds-dd__label">${escapeHtml(conf.label)}</span>`}<span class="ds-dd__value">${escapeHtml(valueText)}</span></summary>` +
       `<div class="ds-dd__pop is-list" role="menu" aria-label="${escapeHtml(conf.label || conf.action)}">` +
-      shown.map(o => {
-        const on = !isAction && o.value === current;
-        return `<button type="button" class="ds-pop__opt" role="menuitemradio" aria-checked="${on}" data-value="${escapeHtml(o.value)}"><span class="ds-pop__ck">${on ? CHECK_SVG : ""}</span>${escapeHtml(optLabel(o))}</button>`;
+      Array.from(sel.children).map(ch => {
+        // <optgroup>s become small section headers in the menu.
+        const optHtml = o => {
+          if (!shown.includes(o)) return "";
+          const on = !isAction && o.value === current;
+          return `<button type="button" class="ds-pop__opt" role="menuitemradio" aria-checked="${on}" data-value="${escapeHtml(o.value)}"><span class="ds-pop__ck">${on ? CHECK_SVG : ""}</span>${escapeHtml(optLabel(o))}</button>`;
+        };
+        return ch.tagName === "OPTGROUP"
+          ? `<div class="ds-pop__group">${escapeHtml(ch.label)}</div>` + Array.from(ch.children).map(optHtml).join("")
+          : optHtml(ch);
       }).join("") +
       `</div>`;
     sel.classList.add("is-enhanced");
@@ -1661,6 +1705,14 @@ function attachHandlers() {
       }
       setTonightRecipe(toKey, recipeId);
       setTonightRecipe(fromKey, null);
+    };
+  });
+  document.querySelectorAll("[data-add-meal]").forEach(sel => {
+    sel.onchange = () => {
+      const dateKey = sel.dataset.addMeal;
+      const recipeId = sel.value;
+      sel.value = ""; // one-shot action, not a persistent field
+      if (recipeId) setTonightRecipe(dateKey, recipeId);
     };
   });
   document.querySelectorAll("[data-day-assign]").forEach(sel => {

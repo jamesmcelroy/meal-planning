@@ -202,3 +202,41 @@ struct ReminderListPicker: View {
         }
     }
 }
+
+/// The Mac Shopping tab's Manage Pantry sheet: Usually Have, then Always on the List.
+struct PantrySheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let learned = model.pantry.sorted { $0.value.localizedCaseInsensitiveCompare($1.value) == .orderedAscending }
+        NavigationStack {
+            List {
+                Section {
+                    if learned.isEmpty {
+                        Text("Nothing yet. Swipe an item and tap Have It to add it.").foregroundStyle(.secondary)
+                    }
+                    ForEach(learned, id: \.key) { Text($0.value) }
+                        .onDelete { idx in idx.map { learned[$0].key }.forEach(model.removeFromPantry) }
+                } header: {
+                    Text("Usually Have")
+                } footer: {
+                    Text("Items you said you have are remembered as things you usually have, and stay off the list next time. Remove one to put it back on the list by default.")
+                }
+                if !model.always.isEmpty {
+                    let always = model.always.sorted()
+                    Section("Always on the List") {
+                        ForEach(always, id: \.self) { Text(ShoppingList.capitalized($0)) }
+                            .onDelete { idx in idx.map { always[$0] }.forEach(model.removeFromAlways) }
+                    }
+                }
+            }
+            .navigationTitle("Pantry")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { EditButton() }
+            }
+        }
+    }
+}

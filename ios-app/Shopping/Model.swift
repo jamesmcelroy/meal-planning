@@ -328,6 +328,18 @@ final class AppModel {
         Task { await save([.array("shopping/pantry", "always", add: [e.key]), .update("shopping/pantry", [(["items", e.key], nil)])]) }
     }
 
+    /// Manage Pantry (the Mac's sheet): take an item out of Usually Have, so it goes on the list by default again.
+    func removeFromPantry(_ key: String) {
+        pantry[key] = nil
+        Task { await save([.update("shopping/pantry", [(["items", key], nil)])]) }
+    }
+
+    /// Manage Pantry: a staple no longer kept on every list goes back to the Pantry section.
+    func removeFromAlways(_ key: String) {
+        always.remove(key)
+        Task { await save([.array("shopping/pantry", "always", remove: [key])]) }
+    }
+
     func setSkipped(_ d: Dinner, _ skip: Bool) {
         if skip { skipped.insert(d.dateKey) } else { skipped.remove(d.dateKey) }
         Task { await save([.update("shopping/state", [(["skip", d.dateKey], skip ? true : nil)])]) }

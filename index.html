@@ -279,6 +279,115 @@ window.HOUSEHOLD = (function(){
   .mac-link:hover{text-decoration:underline}
   .mac-empty{display:flex;align-items:center;justify-content:center;height:100%;color:var(--mac-label-3);font-size:20px;line-height:24px;font-weight:600}
 
+  /* ---------- Mac app: Vote board, Meal Plan calendar, Recipes grid and
+     table, and recipes in their own windows. Mac app only. ---------- */
+  html.in-mac-app main.mac-plan-main, html.in-mac-app main.mac-window-main{display:block;padding:0;max-width:none}
+  html.in-mac-app main.mac-window-main{min-height:100vh;background:var(--mac-bg)}
+  html.in-mac-app body:has(main.mac-window-main){background:var(--mac-bg)}
+  .mac-board{height:100vh;display:flex;flex-direction:column;background:var(--mac-bg);color:var(--mac-label);font:13px/16px -apple-system,system-ui,sans-serif;letter-spacing:0}
+  .mac-board-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--mac-sep)}
+  .mac-board-head p{flex:1;min-width:280px;margin:0;color:var(--mac-label-2)}
+  .mac-members{display:flex;gap:12px;flex-wrap:wrap}
+  .mac-member{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mac-label-2)}
+  .mac-member.me{color:var(--mac-label);font-weight:600}
+  .mac-member-n{font-variant-numeric:tabular-nums}
+  .mac-avatars{display:inline-flex;align-items:center}
+  .mac-avatar{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700;line-height:1;box-shadow:0 0 0 2px var(--mac-bg);flex:none}
+  .mac-avatars .mac-avatar + .mac-avatar{margin-left:-4px}
+  .mac-cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(190px,1fr));gap:10px;padding:12px 14px;overflow-x:auto}
+  .mac-col{display:flex;flex-direction:column;min-height:0;border-radius:10px;background:color-mix(in srgb,var(--mac-label) 5%,var(--mac-bg))}
+  .mac-col-head{display:flex;align-items:center;gap:7px;padding:10px 12px 6px}
+  .mac-col-dot{width:10px;height:10px;border-radius:50%;background:var(--cat);flex:none}
+  .mac-col-head h2{all:unset;flex:1;font:700 13px/16px -apple-system,system-ui,sans-serif}
+  .mac-col-mine{font-size:11px;color:var(--mac-label-2)}
+  .mac-col-list{flex:1;overflow-y:auto;padding:2px 8px 10px;display:flex;flex-direction:column;gap:6px}
+  .mac-col-list > .mac-btn{align-self:center;margin-top:4px}
+  .mac-vcard{background:var(--mac-bg);border:1px solid var(--mac-sep);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;cursor:default}
+  .mac-vcard.mine{border-color:var(--mac-accent);box-shadow:inset 0 0 0 1px var(--mac-accent)}
+  .mac-vcard-photo{height:84px;background:color-mix(in srgb,var(--cat) 22%,var(--mac-bg))}
+  .mac-vcard-photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .mac-vcard-body{padding:7px 9px 8px;display:flex;flex-direction:column;gap:4px}
+  .mac-vcard-name{all:unset;font-weight:600;line-height:16px;cursor:default}
+  .mac-vcard-name:hover{text-decoration:underline}
+  .mac-vcard-name:focus-visible{outline:2px solid var(--mac-accent);outline-offset:2px;border-radius:3px}
+  .mac-vcard-sub{font-size:11px;line-height:14px;color:var(--mac-label-2)}
+  .mac-vcard-foot{display:flex;align-items:center;gap:6px;min-height:22px}
+  .mac-vcard-foot .mac-avatars, .mac-vcard-none{flex:1}
+  .mac-vcard-none{font-size:11px;color:var(--mac-label-3)}
+  .mac-vote-toggle{all:unset;box-sizing:border-box;width:28px;height:22px;border-radius:6px;border:1px solid var(--mac-accent);color:var(--mac-accent);text-align:center;font:700 13px/20px -apple-system,system-ui,sans-serif;cursor:default}
+  .mac-vote-toggle.on{background:var(--mac-accent);color:#fff}
+  .mac-vote-toggle:focus-visible{outline:2px solid var(--mac-accent);outline-offset:2px}
+
+  .mac-plan{display:grid;grid-template-columns:240px minmax(0,1fr);height:min(440px,60vh);min-height:330px;border-bottom:1px solid var(--mac-sep);background:var(--mac-bg);color:var(--mac-label);font:13px/16px -apple-system,system-ui,sans-serif;letter-spacing:0}
+  .mac-plan-panel{border-right:1px solid var(--mac-sep);overflow-y:auto;padding:10px;background:color-mix(in srgb,var(--mac-label) 4%,var(--mac-bg))}
+  .mac-plan-search{all:revert;width:100%;box-sizing:border-box;font:13px -apple-system,system-ui,sans-serif;margin:0}
+  .mac-plan-panel h3{all:unset;display:block;padding:12px 4px 5px;font:700 11px/14px -apple-system,system-ui,sans-serif;color:var(--mac-label-2)}
+  .mac-plan-item{display:flex;align-items:center;gap:8px;padding:6px 8px;margin-bottom:4px;border-radius:7px;background:var(--mac-bg);border:1px solid var(--mac-sep);font-size:12px;cursor:default;user-select:none;-webkit-user-select:none}
+  .mac-plan-item .bar{width:4px;align-self:stretch;border-radius:2px;background:var(--cat);flex:none}
+  .mac-plan-item .name{flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mac-plan-item .n{color:var(--mac-label-2);font-variant-numeric:tabular-nums}
+  .mac-plan-none{padding:2px 4px;color:var(--mac-label-3);font-size:12px}
+  .mac-plan-cal{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .mac-plan-head{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--mac-sep)}
+  .mac-plan-head h1{all:unset;flex:1;font:700 18px/22px -apple-system,system-ui,sans-serif}
+  .mac-plan-note{color:var(--mac-label-2);font-size:12px}
+  .mac-week{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+  .mac-day{border-right:1px solid var(--mac-sep);padding:10px 8px;display:flex;flex-direction:column;gap:8px;min-width:0;overflow-y:auto}
+  .mac-day:last-child{border-right:0}
+  .mac-day.today{background:color-mix(in srgb,var(--mac-accent) 6%,var(--mac-bg))}
+  .mac-day.drop{background:color-mix(in srgb,var(--mac-accent) 16%,var(--mac-bg))}
+  .mac-day-head{display:flex;align-items:baseline;gap:6px}
+  .mac-day-head .dow{font-size:12px;font-weight:600;color:var(--mac-label-2)}
+  .mac-day-head .num{font-size:18px;line-height:22px;font-weight:600}
+  .mac-day.today .num{color:var(--mac-accent)}
+  .mac-plan-card{background:color-mix(in srgb,var(--cat) 24%,var(--mac-bg));border-radius:8px;overflow:hidden;display:flex;flex-direction:column;cursor:default;user-select:none;-webkit-user-select:none}
+  .mac-plan-card img{width:100%;height:70px;object-fit:cover;display:block}
+  .mac-plan-card-text{padding:7px 8px 8px;display:flex;flex-direction:column;gap:3px}
+  .mac-plan-card .name{font-weight:600;font-size:12px;line-height:15px}
+  .mac-plan-card .meta{font-size:11px;line-height:14px;color:var(--mac-label-2)}
+  .mac-plan-empty{border:1px dashed var(--mac-label-3);border-radius:8px;min-height:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mac-label-2);font-size:11px;line-height:14px;text-align:center;padding:6px}
+  .mac-day.drop .mac-plan-empty{border:2px dashed var(--mac-accent);color:var(--mac-accent)}
+  .mac-plan-below{padding:4px 24px 40px}
+
+  .mac-split.mac-single{display:block}
+  .mac-single > .mac-list{height:100vh;box-sizing:border-box;border-right:0;padding:0}
+  .mac-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px 14px;padding:16px 18px 30px;align-content:start}
+  .mac-tile{display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:10px;cursor:default;user-select:none;-webkit-user-select:none;min-width:0}
+  .mac-tile-art{position:relative;aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--cat) 24%,var(--mac-bg));display:flex;align-items:center;justify-content:center}
+  .mac-tile-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+  .mac-tile-cat{font-size:12px;font-weight:600;color:var(--mac-label-2)}
+  .mac-tile-name{font-weight:600;line-height:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .mac-tile-sub{font-size:11px;line-height:14px;color:var(--mac-label-2)}
+  .mac-tile.selected{background:var(--mac-sel-dim)}
+  .mac-list:focus .mac-tile.selected{background:var(--mac-sel);color:var(--mac-on-sel)}
+  .mac-list:focus .mac-tile.selected .mac-tile-sub, .mac-list:focus .mac-tile.selected .mac-tile-cat{color:var(--mac-on-sel);opacity:0.85}
+  .mac-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+  .mac-table th{position:sticky;top:0;z-index:1;background:var(--mac-bg);text-align:left;font-weight:500;font-size:12px;color:var(--mac-label-2);border-bottom:1px solid var(--mac-sep);padding:0}
+  .mac-table th button{all:unset;display:block;padding:6px 10px;cursor:default}
+  .mac-table th.sorted button{color:var(--mac-label);font-weight:600}
+  .mac-table td{padding:5px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mac-table td.name{font-weight:500}
+  .mac-table tbody tr{cursor:default;user-select:none;-webkit-user-select:none}
+  .mac-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--mac-label) 4%,var(--mac-bg))}
+  .mac-table tbody tr.selected{background:var(--mac-sel-dim)}
+  .mac-list:focus .mac-table tbody tr.selected{background:var(--mac-sel);color:var(--mac-on-sel)}
+
+  .mac-win{max-width:920px;margin:0 auto;padding:22px 28px 48px;font:13px/18px -apple-system,system-ui,sans-serif;letter-spacing:0;color:var(--mac-label);background:var(--mac-bg)}
+  .mac-win h1{all:unset;display:block;font:700 22px/28px -apple-system,system-ui,sans-serif}
+  .mac-win h2{all:unset;display:block;font:700 15px/20px -apple-system,system-ui,sans-serif;margin:22px 0 8px}
+  .mac-win .dish-photo{max-height:260px;overflow:hidden;border-radius:10px;margin-bottom:14px}
+  .mac-win-cols{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,1.6fr);gap:28px}
+  @media (max-width:640px){ .mac-win-cols{grid-template-columns:1fr} }
+  .mac-ing{list-style:none;margin:0;padding:0}
+  .mac-ing label{display:flex;gap:8px;align-items:flex-start;padding:4px 0}
+  .mac-ing .mac-check{margin-top:2px}
+  .mac-ing li.done span{color:var(--mac-label-3);text-decoration:line-through}
+  .mac-steps{list-style:none;margin:0;padding:0;counter-reset:mstep}
+  .mac-steps li{counter-increment:mstep;display:flex;gap:10px;padding:8px 10px;border-radius:8px;cursor:default}
+  .mac-steps li::before{content:counter(mstep);font-weight:700;color:var(--mac-accent);min-width:14px}
+  .mac-steps li.current{background:color-mix(in srgb,var(--mac-accent) 14%,var(--mac-bg))}
+  .mac-win-hint{font-size:11px;color:var(--mac-label-2);margin-top:6px}
+
   /* ---------- Desktop menus: HIG Foundations FilterBar dropdown (ds-dd) and
      popover menu options (ds-pop__opt), copied from the design system's
      components/bundle.css. On 900px+ screens each native <select> is hidden
@@ -1563,6 +1672,7 @@ function renderTonightView() {
   }).join("");
   html += `</div>`;
   weekHtml = html; html = "";
+  if (IN_MAC_APP) weekHtml = ""; // the Mac app shows the week as a calendar (macPlanCalendarHtml)
 
   // ---- Tonight's meal, ready to rate ----
   if (todaysRecipe) {
@@ -1648,7 +1758,7 @@ function renderTonightView() {
   historyHtml = html;
 
   const section = (cls, inner) => inner ? `<section class="plan-section ${cls}">${inner}</section>` : "";
-  return `
+  return `${IN_MAC_APP ? macPlanCalendarHtml() + '<div class="mac-plan-below">' : ""}
     <div class="plan-layout">
       <div class="plan-col plan-col-main">
         ${section("plan-week", weekHtml)}
@@ -1658,7 +1768,7 @@ function renderTonightView() {
         ${section("plan-tonight", tonightHtml)}
         ${section("plan-recent", recentHtml)}
       </div>
-    </div>`;
+    </div>${IN_MAC_APP ? "</div>" : ""}`;
 }
 
 function originChipHtml(entry) {
@@ -1868,7 +1978,7 @@ function openMealPicker(dateKey) {
 }
 
 function renderVoteView() {
-  if (IN_MAC_APP) return macSplitHtml("vote");
+  if (IN_MAC_APP) return macVoteBoardHtml();
   const weekVotes = votes[CURRENT_WEEK] || {};
   // "active" recipes are ones the family has actually cooked and rated
   // through this app -- the known-good pool, grouped by category below,
@@ -2049,7 +2159,8 @@ function upNextSectionHtml() {
 
 
 function renderRecipesView() {
-  if (IN_MAC_APP) return macSplitHtml("recipes");
+  if (IN_MAC_APP) return macRecipeMode === "list" ? macSplitHtml("recipes") : macSingleHtml(macRecipeMode);
+
   // Shows every known recipe -- active, candidate, and unproven alike --
   // not just the cooked-and-rated "active" set. The Status filter below
   // (Recipes tab only, never shared with Choose) is how James narrows
@@ -2197,6 +2308,15 @@ function render() {
   // Choose and New were merged into Recipes (Dec 2026).
   if (activeView === "choose" || activeView === "new") activeView = "recipes";
   const main = document.getElementById("main");
+  if (RECIPE_WINDOW_FILE) {
+    // A recipe in its own window (Mac app): just that recipe.
+    const winState = macCaptureState(main);
+    main.innerHTML = macRecipeWindowHtml();
+    main.className = "mac-window-main";
+    attachHandlers();
+    macRestoreState(main, winState);
+    return;
+  }
   let html = "";
   if (firebaseStatus === "unavailable") {
     html += `<div class="banner-info" style="color:var(--accent-red)">Not connected to the shared database right now, so ratings and votes from others won't show up and yours won't save. Check your internet connection and reopen the app.</div>`;
@@ -2209,6 +2329,7 @@ function render() {
   main.innerHTML = html;
   const macSplit = IN_MAC_APP && (activeView === "recipes" || activeView === "vote");
   main.classList.toggle("mac-split-main", macSplit);
+  main.classList.toggle("mac-plan-main", IN_MAC_APP && activeView === "tonight");
   main.dataset.macView = macSplit ? activeView : "";
   attachHandlers();
   if (macState) macRestoreState(main, macState);
@@ -2721,7 +2842,7 @@ function macSelect(kind, file) {
 function macRowMenuItems(entry, kind) {
   const id = recipeIdFromFile(entry.file);
   const nameOf = rid => { const e = recipesIndex.find(r => recipeIdFromFile(r.file) === rid); return e ? recipeDetails[e.file]?.name || "" : ""; };
-  const items = [];
+  const items = [{ title: "Open in New Window", action: "open", arg: entry.file, symbol: "macwindow" }, { separator: true }];
   if (kind === "vote") {
     const mine = macVotesFor(id).includes(currentUser);
     items.push({ title: mine ? "Remove My Vote" : "Vote for This", action: "vote", symbol: mine ? "xmark.circle" : "checkmark.circle" });
@@ -2743,6 +2864,7 @@ function macRowMenuItems(entry, kind) {
 }
 
 function attachMacHandlers() {
+  attachMacExtraHandlers();
   const split = document.querySelector(".mac-split");
   if (!split) return;
   const kind = split.dataset.macKind;
@@ -2750,6 +2872,7 @@ function attachMacHandlers() {
   const entryFor = file => recipesIndex.find(r => r.file === file);
   list.querySelectorAll("[data-mac-row]").forEach(row => {
     row.onclick = (e) => { if (!e.target.closest("input, button, select, a")) macSelect(kind, row.dataset.macRow); };
+    row.ondblclick = (e) => { if (!e.target.closest("input, button, select, a")) macOpenRecipe(row.dataset.macRow); };
     row.oncontextmenu = (e) => {
       e.preventDefault();
       const entry = entryFor(row.dataset.macRow);
@@ -2767,8 +2890,15 @@ function attachMacHandlers() {
     const files = Array.from(list.querySelectorAll("[data-mac-row]")).map(r => r.dataset.macRow);
     if (!files.length) return;
     let i = files.indexOf(macSelected[kind]);
-    if (e.key === "ArrowDown") i = Math.min(files.length - 1, i + 1);
-    else if (e.key === "ArrowUp") i = Math.max(0, i - 1);
+    const mode = split.dataset.macMode || "list";
+    // In the grid, up and down move a whole row of tiles.
+    const step = mode === "grid" ? Math.max(1, getComputedStyle(list.querySelector(".mac-grid")).gridTemplateColumns.split(" ").length) : 1;
+    if (e.key === "Enter" && macSelected[kind]) { e.preventDefault(); macOpenRecipe(macSelected[kind]); return; }
+    if (e.key === " " && kind === "recipes" && mode !== "list" && macSelected[kind]) { e.preventDefault(); macOpenRecipe(macSelected[kind]); return; }
+    if (mode === "grid" && e.key === "ArrowRight") i = Math.min(files.length - 1, i + 1);
+    else if (mode === "grid" && e.key === "ArrowLeft") i = Math.max(0, i - 1);
+    else if (e.key === "ArrowDown") i = Math.min(files.length - 1, i + step);
+    else if (e.key === "ArrowUp") i = Math.max(0, i - step);
     else if (e.key === "Home") i = 0;
     else if (e.key === "End") i = files.length - 1;
     else if (e.key === " " && kind === "vote" && macSelected[kind]) {
@@ -2788,6 +2918,7 @@ function macCaptureState(main) {
   return {
     view: main.dataset.macView || "",
     listTop: list ? list.scrollTop : 0,
+    cols: Array.from(main.querySelectorAll(".mac-col-list, .mac-plan-panel, .mac-day")).map(el => el.scrollTop),
     detailTop: detail ? detail.scrollTop : 0,
     detailFile: detail?.dataset.file || null,
     listFocused: !!list && ae === list,
@@ -2797,6 +2928,15 @@ function macCaptureState(main) {
 }
 
 function macRestoreState(main, s) {
+  if (s.view === activeView && s.cols) main.querySelectorAll(".mac-col-list, .mac-plan-panel, .mac-day").forEach((el, i) => { if (s.cols[i]) el.scrollTop = s.cols[i]; });
+  if (s.note) {
+    const ta = main.querySelector(`textarea.comment[data-recipe="${CSS.escape(s.note.id)}"]`);
+    if (ta && document.activeElement !== ta) {
+      if (ta.value !== s.note.value) ta.value = s.note.value;
+      ta.focus({ preventScroll: true });
+      ta.setSelectionRange(s.note.start, s.note.end);
+    }
+  }
   const list = main.querySelector(".mac-list");
   if (!list) return;
   const detail = main.querySelector(".mac-detail");
@@ -2821,16 +2961,382 @@ function macRestoreState(main, s) {
   }
 }
 
+// ---------- Mac app: Vote board, Meal Plan calendar, Recipes grid and table, recipe windows ----------
+// Vote: one column per category, so everyone sees the week's variety at a
+// glance. Meal Plan: a week calendar James fills by dragging recipes onto
+// days. Recipes: a list, grid or table (the app's toolbar switches), and a
+// double-click opens a recipe in its own window. Mac app only.
+const MAC_MEMBER_COLORS = ["#0a63d6", "#a8327f", "#2f7d32", "#9c5100", "#6b4fc8", "#00758f"];
+const macMemberColor = name => MAC_MEMBER_COLORS[Math.max(0, FAMILY_MEMBERS.indexOf(name)) % MAC_MEMBER_COLORS.length];
+const MAC_CAT_COLORS = { chicken: "#d99a1e", beef: "#c0504d", pork: "#c25a86", seafood: "#d9783a", vegetarian: "#4f9a45" };
+const macCatColor = cat => MAC_CAT_COLORS[cat] || "#8e8e93";
+const RECIPE_WINDOW_FILE = (() => {
+  const m = location.hash.match(/^#recipe=(.+)$/);
+  try { return IN_MAC_APP && m ? decodeURIComponent(m[1]) : null; } catch (e) { return null; }
+})();
+const MAC_MODE_KEY = HOUSEHOLD.storagePrefix + "macRecipeMode";
+let macRecipeMode = (() => { try { return localStorage.getItem(MAC_MODE_KEY) || "list"; } catch (e) { return "list"; } })();
+let macTableSort = null;   // null = the toolbar's sort; else "category" | "votes" | "last"
+let macPlanQuery = "";
+let macDrag = null;        // { recipeId, fromKey } while dragging on the Meal Plan
+const macWin = { done: new Set(), step: -1 };
+
+const macEntryById = id => recipesIndex.find(r => recipeIdFromFile(r.file) === id) || null;
+function macSubLine(entry) {
+  const id = recipeIdFromFile(entry.file);
+  const mins = iso8601ToMinutes(recipeDetails[entry.file]?.totalTime);
+  const avg = avgStars(id);
+  return [mins ? `${mins} min` : "", entry.status === "unproven" ? "Not yet tried" : (avg ? `★ ${avg.toFixed(1)}` : "Not rated")].filter(Boolean).join(" · ");
+}
+function macPhotoImg(file) {
+  const p = photoFor(file);
+  return p ? `<img data-photo src="${escapeHtml(p.src)}" alt="" ${PHOTO_IMG_ATTRS}>` : "";
+}
+function macAvatarsHtml(names) {
+  return `<span class="mac-avatars" role="img" aria-label="Votes: ${escapeHtml(names.join(", "))}">${names.map(n =>
+    `<span class="mac-avatar" style="background:${macMemberColor(n)}" title="${escapeHtml(n)}" aria-hidden="true">${escapeHtml((n || "?")[0])}</span>`).join("")}</span>`;
+}
+function macSetRecipeMode(mode) {
+  if (!["list", "grid", "table"].includes(mode)) return;
+  macRecipeMode = mode;
+  try { localStorage.setItem(MAC_MODE_KEY, mode); } catch (e) {}
+  macFocusList = true;
+  render();
+}
+// Opens a recipe in its own window (the app makes the window).
+function macOpenRecipe(file) {
+  if (!file || !recipeDetails[file]) return;
+  const handler = window.webkit?.messageHandlers?.familyDinners;
+  if (handler && !RECIPE_WINDOW_FILE) handler.postMessage({ type: "openRecipe", file, name: recipeDetails[file].name || "" });
+  else openRecipe(file, {});
+}
+function macPostMenu(id, items) {
+  const handler = window.webkit?.messageHandlers?.familyDinners;
+  if (handler) handler.postMessage({ type: "menu", id, items });
+}
+
+// ---- Vote: one column per category ----
+function macVotePool(cat) {
+  const n = e => macVotesFor(recipeIdFromFile(e.file)).length;
+  const name = e => recipeDetails[e.file]?.name || "";
+  return recipesIndex
+    .filter(r => r.category === cat && (r.status === "active" || r.status === "unproven") && !r.partial && recipeDetails[r.file])
+    .sort((a, b) => n(b) - n(a) || (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1) || name(a).localeCompare(name(b)));
+}
+function macVoteCardHtml(entry) {
+  const id = recipeIdFromFile(entry.file);
+  const recipe = recipeDetails[entry.file];
+  const list = macVotesFor(id);
+  const mine = list.includes(currentUser);
+  const other = ((otherVotes[CURRENT_WEEK] || {})[id] || []).length;
+  const photo = macPhotoImg(entry.file);
+  return `<div class="mac-vcard${mine ? " mine" : ""}" data-vcard="${escapeHtml(entry.file)}">
+    ${photo ? `<div class="mac-vcard-photo">${photo}</div>` : ""}
+    <div class="mac-vcard-body">
+      <button type="button" class="mac-vcard-name" data-mac-open="${escapeHtml(entry.file)}">${escapeHtml(recipe.name)}</button>
+      <div class="mac-vcard-sub">${escapeHtml(macSubLine(entry))}${other ? ` · ${escapeHtml(HOUSEHOLD.other.title)}: ${other}` : ""}</div>
+      <div class="mac-vcard-foot">${list.length ? macAvatarsHtml(list) : `<span class="mac-vcard-none">No votes yet</span>`}
+        <button type="button" class="mac-vote-toggle${mine ? " on" : ""}" data-vote="${id}" aria-pressed="${mine}" aria-label="${mine ? "Remove your vote for" : "Vote for"} ${escapeHtml(recipe.name)}">${mine ? "✓" : "+"}</button>
+      </div>
+    </div>
+  </div>`;
+}
+function macVoteBoardHtml() {
+  const weekVotes = votes[CURRENT_WEEK] || {};
+  const members = FAMILY_MEMBERS.map(m => {
+    const n = Object.values(weekVotes).filter(l => Array.isArray(l) && l.includes(m)).length;
+    return `<span class="mac-member${m === currentUser ? " me" : ""}">${macAvatarsHtml([m])}${escapeHtml(m)} <span class="mac-member-n">${n}</span></span>`;
+  }).join("");
+  const cols = Object.keys(CATEGORY_LABELS).map(cat => {
+    const pool = macVotePool(cat);
+    if (!pool.length) return "";
+    const shown = Math.min(pool.length, voteExtraShown[cat] || 5);
+    const mine = pool.filter(e => macVotesFor(recipeIdFromFile(e.file)).includes(currentUser)).length;
+    const more = pool.length - shown;
+    return `<section class="mac-col" style="--cat:${macCatColor(cat)}" aria-labelledby="mac-col-${cat}">
+      <header class="mac-col-head"><span class="mac-col-dot"></span><h2 id="mac-col-${cat}">${escapeHtml(CATEGORY_LABELS[cat])}</h2><span class="mac-col-mine">${mine ? `${mine} picked` : ""}</span></header>
+      <div class="mac-col-list">${pool.slice(0, shown).map(macVoteCardHtml).join("")}
+        ${more > 0 ? `<button type="button" class="mac-btn" data-vote-more="${cat}">Show ${Math.min(5, more)} More</button>` : ""}</div>
+    </section>`;
+  }).join("");
+  return `<div class="mac-board">
+    <div class="mac-board-head"><p>Vote for the dinners you'd like this week. Each column is a category, so you can see the whole week's variety at a glance.</p><div class="mac-members" aria-label="Votes so far">${members}</div></div>
+    <div class="mac-cols">${cols || `<div class="mac-list-empty">No recipes yet.</div>`}</div>
+  </div>`;
+}
+
+// ---- Meal Plan: week calendar with drag and drop ----
+function macRangeLabel(a, b) {
+  const f = (key, opts) => { const [y, m, d] = key.split("-").map(Number); return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...opts }).format(new Date(Date.UTC(y, m - 1, d, 12))); };
+  return f(a, { month: "short" }) === f(b, { month: "short" })
+    ? `${f(a, { month: "long", day: "numeric" })} – ${f(b, { day: "numeric" })}`
+    : `${f(a, { month: "short", day: "numeric" })} – ${f(b, { month: "short", day: "numeric" })}`;
+}
+function macPlanItemHtml(entry, trail, owner) {
+  const id = recipeIdFromFile(entry.file);
+  return `<div class="mac-plan-item" style="--cat:${macCatColor(entry.category)}" data-mac-open-dbl="${escapeHtml(entry.file)}"${owner ? ` draggable="true" data-drag-recipe="${id}"` : ""} title="${owner ? "Drag onto a day to plan it. Double-click to open." : "Double-click to open."}">
+    <span class="bar"></span><span class="name">${escapeHtml(recipeDetails[entry.file].name)}</span><span class="n">${escapeHtml(String(trail || ""))}</span></div>`;
+}
+function macPlanCalendarHtml() {
+  const keys = upcomingWeekKeys();
+  const owner = currentUser === MENU_OWNER;
+  const days = keys.map(key => {
+    const rid = menu[key]?.recipeId || null;
+    const entry = rid ? macEntryById(rid) : null;
+    const recipe = entry ? recipeDetails[entry.file] : null;
+    const [y, m, d] = key.split("-").map(Number);
+    const dow = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+    const body = recipe
+      ? `<div class="mac-plan-card" style="--cat:${macCatColor(entry.category)}" data-plan-card="${key}" data-mac-open-dbl="${escapeHtml(entry.file)}"${owner ? ` draggable="true" data-drag-day="${key}"` : ""} title="Double-click to open${owner ? ". Drag to another day to move it." : ""}">
+          ${macPhotoImg(entry.file)}<div class="mac-plan-card-text"><span class="name">${escapeHtml(recipe.name)}</span><span class="meta">${escapeHtml([CATEGORY_LABELS[entry.category] || "", macSubLine(entry)].filter(Boolean).join(" · "))}</span></div></div>`
+      : `<div class="mac-plan-empty">${owner ? `Drag a recipe here<button type="button" class="mac-btn" data-add-meal="${key}">Add Dinner…</button>` : "No dinner yet"}</div>`;
+    return `<div class="mac-day${key === TODAY_KEY ? " today" : ""}" data-drop-day="${key}" aria-label="${escapeHtml(friendlyDateLabel(key))}">
+      <div class="mac-day-head"><span class="dow">${dow}</span><span class="num">${d}</span></div>${body}</div>`;
+  }).join("");
+
+  const weekVotes = votes[CURRENT_WEEK] || {};
+  const voted = Object.entries(weekVotes).filter(([, l]) => Array.isArray(l) && l.length)
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([id, l]) => ({ entry: macEntryById(id), n: l.length })).filter(x => x.entry && recipeDetails[x.entry.file]);
+  const upNext = Object.keys(queue).map(macEntryById).filter(e => e && recipeDetails[e.file]);
+  const q = macPlanQuery.trim().toLowerCase();
+  let panel = `<input type="search" class="mac-plan-search" placeholder="Find a recipe" aria-label="Find a recipe to plan" value="${escapeHtml(macPlanQuery)}">`;
+  if (q) {
+    const hits = recipesIndex.filter(e => !e.partial && recipeDetails[e.file] && !macIsRemoved(e) && recipeSearchText(e, recipeDetails[e.file]).includes(q))
+      .sort((a, b) => recipeDetails[a.file].name.localeCompare(recipeDetails[b.file].name)).slice(0, 40);
+    panel += `<h3>Matches</h3>${hits.length ? hits.map(e => macPlanItemHtml(e, "", owner)).join("") : `<div class="mac-plan-none">No recipes match.</div>`}`;
+  }
+  panel += `<h3>Most voted this week</h3>${voted.length ? voted.map(x => macPlanItemHtml(x.entry, x.n, owner)).join("") : `<div class="mac-plan-none">No votes yet.</div>`}`;
+  panel += `<h3>Up Next</h3>${upNext.length ? upNext.map(e => macPlanItemHtml(e, "", owner)).join("") : `<div class="mac-plan-none">Nothing in Up Next.</div>`}`;
+
+  const atEarliest = weekStartKey <= EARLIEST_START_KEY;
+  return `<div class="mac-plan">
+    <div class="mac-plan-panel" aria-label="Recipes to plan">${panel}</div>
+    <div class="mac-plan-cal">
+      <div class="mac-plan-head">
+        <h1>${escapeHtml(macRangeLabel(keys[0], keys[6]))}</h1>
+        ${owner ? "" : `<span class="mac-plan-note">Only ${escapeHtml(MENU_OWNER)} can change the plan.</span>`}
+        <button type="button" class="mac-btn" data-week-shift="-7" aria-label="Previous week"${atEarliest ? " disabled" : ""}>‹</button>
+        <button type="button" class="mac-btn" data-week-shift="0"${weekStartKey === TODAY_KEY ? " disabled" : ""}>Today</button>
+        <button type="button" class="mac-btn" data-week-shift="7" aria-label="Next week">›</button>
+      </div>
+      <div class="mac-week">${days}</div>
+    </div>
+  </div>`;
+}
+// Drop on a day: move (swapping with what's there) or plan a new recipe.
+function macDropOnDay(toKey) {
+  const d = macDrag; macDrag = null;
+  if (!d || currentUser !== MENU_OWNER) return;
+  if (d.fromKey) {
+    if (d.fromKey === toKey) return;
+    const moving = menu[d.fromKey]?.recipeId || null;
+    if (!moving) return;
+    const existing = menu[toKey]?.recipeId || null;
+    setTonightRecipe(toKey, moving);
+    setTonightRecipe(d.fromKey, existing && existing !== moving ? existing : null);
+  } else if (d.recipeId) {
+    assignRecipeToDay(d.recipeId, toKey);
+  }
+}
+
+// ---- Recipes: grid and table ----
+function macLastMadeMap() {
+  const m = {};
+  Object.keys(menu).forEach(k => { const r = menu[k]?.recipeId; if (r && k <= TODAY_KEY && (!m[r] || k > m[r])) m[r] = k; });
+  return m;
+}
+function macSingleHtml(mode) {
+  const q = searchQuery.trim().toLowerCase();
+  let entries = sortRecipeEntries(macRecipeEntries(macScope.recipes, q));
+  const last = macLastMadeMap();
+  if (mode === "table" && macTableSort) {
+    const name = e => recipeDetails[e.file]?.name || "";
+    const key = {
+      category: e => CATEGORY_LABELS[e.category] || "~",
+      votes: e => -macVotesFor(recipeIdFromFile(e.file)).length,
+      last: e => last[recipeIdFromFile(e.file)] ? "0" + (99999999 - Number(last[recipeIdFromFile(e.file)].replace(/-/g, ""))) : "1",
+    }[macTableSort];
+    entries = [...entries].sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : name(a).localeCompare(name(b)); });
+  }
+  if (!entries.some(e => e.file === macSelected.recipes)) macSelected.recipes = entries[0]?.file || null;
+  const sel = macSelected.recipes;
+  const label = "Recipes";
+  let inner;
+  if (!entries.length) inner = `<div class="mac-list-empty">${q ? `No recipes match “${escapeHtml(searchQuery)}”.` : "No recipes here."}</div>`;
+  else if (mode === "grid") {
+    inner = `<div class="mac-grid">${entries.map(e => {
+      const id = recipeIdFromFile(e.file);
+      const photo = macPhotoImg(e.file);
+      return `<div class="mac-tile${e.file === sel ? " selected" : ""}" id="mac-row-${id}" role="option" aria-selected="${e.file === sel}" data-mac-row="${escapeHtml(e.file)}" style="--cat:${macCatColor(e.category)}">
+        <div class="mac-tile-art"><span class="mac-tile-cat">${escapeHtml(CATEGORY_LABELS[e.category] || "")}</span>${photo}</div>
+        <div class="mac-tile-name">${escapeHtml(recipeDetails[e.file].name)}</div>
+        <div class="mac-tile-sub">${escapeHtml([CATEGORY_LABELS[e.category] || "", macSubLine(e)].filter(Boolean).join(" · "))}</div></div>`;
+    }).join("")}</div>`;
+  } else {
+    const sortedCol = macTableSort || { rating: "rating", name: "name", quickest: "time" }[activeSortBy] || "rating";
+    const cols = [["name", "Name", "34%"], ["category", "Category", "12%"], ["time", "Time", "10%"], ["rating", "Rating", "10%"], ["votes", "Votes", "9%"], ["last", "Last Made", "12%"], ["status", "Source", "13%"]];
+    const head = cols.map(([k, t]) => `<th class="${k === sortedCol ? "sorted" : ""}" scope="col"${k === sortedCol ? ` aria-sort="${k === "name" || k === "time" || k === "category" ? "ascending" : "descending"}"` : ""}>${k === "status" ? `<button type="button" tabindex="-1" disabled>${t}</button>` : `<button type="button" tabindex="-1" data-table-sort="${k}">${t}${k === sortedCol ? " ⌄" : ""}</button>`}</th>`).join("");
+    const rows = entries.map(e => {
+      const id = recipeIdFromFile(e.file);
+      const mins = iso8601ToMinutes(recipeDetails[e.file]?.totalTime);
+      const avg = avgStars(id);
+      const v = macVotesFor(id).length;
+      return `<tr class="${e.file === sel ? "selected" : ""}" id="mac-row-${id}" role="option" aria-selected="${e.file === sel}" data-mac-row="${escapeHtml(e.file)}">
+        <td class="name">${escapeHtml(recipeDetails[e.file].name)}</td><td>${escapeHtml(CATEGORY_LABELS[e.category] || "")}</td>
+        <td>${mins ? mins + " min" : ""}</td><td>${avg ? "★ " + avg.toFixed(1) : ""}</td><td>${v || ""}</td>
+        <td>${last[id] ? escapeHtml(formatDateKey(last[id]).replace(/^\w+, /, "")) : ""}</td><td>${escapeHtml(MAC_STATUS_LABEL[e.status] || "")}</td></tr>`;
+    }).join("");
+    inner = `<table class="mac-table"><colgroup>${cols.map(c => `<col style="width:${c[2]}">`).join("")}</colgroup><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+  }
+  return `<div class="mac-split mac-single" data-mac-kind="recipes" data-mac-mode="${mode}">
+    <div class="mac-list" role="listbox" tabindex="0" aria-label="${label}"${sel ? ` aria-activedescendant="mac-row-${recipeIdFromFile(sel)}"` : ""}>${inner}</div></div>`;
+}
+
+// ---- A recipe in its own window ----
+function macStepTexts(instructions) {
+  const steps = [];
+  const walk = (item) => {
+    if (!item) return;
+    if (typeof item === "string") { steps.push(item); return; }
+    if (Array.isArray(item)) { item.forEach(walk); return; }
+    if (item["@type"] === "HowToSection") { walk(item.itemListElement); return; }
+    if (item.text) steps.push(item.name && item.name !== item.text ? `${item.name}. ${item.text}` : item.text);
+  };
+  walk(instructions);
+  return steps;
+}
+function macRecipeWindowHtml() {
+  const entry = recipesIndex.find(r => r.file === RECIPE_WINDOW_FILE);
+  const recipe = entry && recipeDetails[entry.file];
+  if (!recipe) return `<div class="mac-empty" style="height:100vh">Recipe not found</div>`;
+  document.title = recipe.name;
+  const id = recipeIdFromFile(entry.file);
+  const mins = iso8601ToMinutes(recipe.totalTime);
+  const yieldText = Array.isArray(recipe.recipeYield) ? recipe.recipeYield[0] : recipe.recipeYield;
+  const avg = avgStars(id);
+  const meta = [CATEGORY_LABELS[entry.category] || "", mins ? `${mins} min` : "", yieldText ? String(yieldText) : "", avg ? `★ ${avg.toFixed(1)} average` : ""].filter(Boolean);
+  const list = macVotesFor(id);
+  const mine = list.includes(currentUser);
+  const canVote = (entry.status === "active" || entry.status === "unproven") && !entry.partial;
+  let actions = "";
+  if (canVote) actions += `<button type="button" class="mac-btn${mine ? "" : " primary"}" data-vote="${id}" aria-pressed="${mine}">${mine ? "Remove My Vote" : "Vote for This"}</button>`;
+  actions += `<button type="button" class="mac-btn" data-queue="${id}">${queue[id] ? "Remove from Up Next" : "Add to Up Next"}</button>`;
+  if (currentUser === MENU_OWNER) actions += dayAssignSelectHtml(id).replace('class="filter-select"', 'class="mac-popup" aria-label="Assign to a day"');
+  if (canVote && list.length) actions += `<span class="mac-vote-note">Votes this week: ${escapeHtml(list.join(", "))}</span>`;
+  const ingredients = recipe.recipeIngredient || [];
+  const steps = macStepTexts(recipe.recipeInstructions);
+  return `<div class="mac-win" data-file="${escapeHtml(entry.file)}">
+    ${cardPhotoHtml(entry.file)}
+    <h1>${escapeHtml(recipe.name)}</h1>
+    ${meta.length ? `<div class="mac-meta">${escapeHtml(meta.join(" · "))}</div>` : ""}
+    <div class="mac-actions">${actions}</div>
+    ${recipe.description ? `<p class="mac-desc">${escapeHtml(recipe.description)}</p>` : ""}
+    <div class="mac-win-cols">
+      <section>${ingredients.length ? `<h2>Ingredients</h2><ul class="mac-ing">${ingredients.map((t, i) =>
+        `<li class="${macWin.done.has(i) ? "done" : ""}"><label><input type="checkbox" class="mac-check" data-ing="${i}"${macWin.done.has(i) ? " checked" : ""}><span>${escapeHtml(t)}</span></label></li>`).join("")}</ul>` : ""}</section>
+      <section>${steps.length ? `<h2>Steps</h2><ol class="mac-steps">${steps.map((t, i) =>
+        `<li class="${i === macWin.step ? "current" : ""}" data-step="${i}">${escapeHtml(t)}</li>`).join("")}</ol><div class="mac-win-hint">Click a step to mark your place. ↓ and ↑ move to the next or previous step.</div>` : ""}</section>
+    </div>
+    <h2>Ratings</h2>
+    ${ratingWidgetHtml(id, recipe)}
+    ${recipeLinksHtml(entry.file)}
+  </div>`;
+}
+
+function attachMacExtraHandlers() {
+  document.querySelectorAll("[data-mac-open]").forEach(el => {
+    el.onclick = () => macOpenRecipe(el.dataset.macOpen);
+  });
+  document.querySelectorAll("[data-mac-open-dbl]").forEach(el => {
+    el.ondblclick = () => macOpenRecipe(el.dataset.macOpenDbl);
+  });
+  // Vote cards: double-click anywhere opens the recipe; right-click for the menu.
+  document.querySelectorAll("[data-vcard]").forEach(card => {
+    card.ondblclick = (e) => { if (!e.target.closest("button")) macOpenRecipe(card.dataset.vcard); };
+    card.oncontextmenu = (e) => {
+      e.preventDefault();
+      const entry = recipesIndex.find(r => r.file === card.dataset.vcard);
+      if (entry) macPostMenu(recipeIdFromFile(entry.file), macRowMenuItems(entry, "vote"));
+    };
+  });
+  // Meal Plan calendar.
+  document.querySelectorAll("[data-week-shift]").forEach(btn => {
+    btn.onclick = () => { const n = Number(btn.dataset.weekShift); setWeekStart(n ? addDaysToKey(weekStartKey, n) : TODAY_KEY); render(); };
+  });
+  const planSearch = document.querySelector(".mac-plan-search");
+  if (planSearch) planSearch.oninput = () => {
+    macPlanQuery = planSearch.value;
+    const pos = planSearch.selectionStart;
+    render();
+    const again = document.querySelector(".mac-plan-search");
+    if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+  };
+  document.querySelectorAll("[data-drag-recipe], [data-drag-day]").forEach(el => {
+    el.ondragstart = (e) => {
+      macDrag = el.dataset.dragDay ? { fromKey: el.dataset.dragDay } : { recipeId: el.dataset.dragRecipe };
+      e.dataTransfer.effectAllowed = "copyMove";
+      e.dataTransfer.setData("text/plain", recipeDetails[el.dataset.macOpenDbl]?.name || "");
+    };
+    el.ondragend = () => { macDrag = null; document.querySelectorAll(".mac-day.drop").forEach(d => d.classList.remove("drop")); };
+  });
+  document.querySelectorAll("[data-drop-day]").forEach(day => {
+    day.ondragover = (e) => { if (!macDrag) return; e.preventDefault(); e.dataTransfer.dropEffect = macDrag.fromKey ? "move" : "copy"; day.classList.add("drop"); };
+    day.ondragleave = (e) => { if (!day.contains(e.relatedTarget)) day.classList.remove("drop"); };
+    day.ondrop = (e) => { e.preventDefault(); day.classList.remove("drop"); macDropOnDay(day.dataset.dropDay); };
+  });
+  document.querySelectorAll("[data-plan-card]").forEach(card => {
+    card.oncontextmenu = (e) => {
+      e.preventDefault();
+      const key = card.dataset.planCard;
+      const items = [{ title: "Open Recipe", action: "open", arg: card.dataset.macOpenDbl, symbol: "macwindow" }];
+      if (currentUser === MENU_OWNER) items.push({ separator: true }, { title: `Clear ${friendlyDateLabel(key)}`, action: "clearDay", arg: key, symbol: "calendar.badge.minus" });
+      macPostMenu(menu[key]?.recipeId || "", items);
+    };
+  });
+  // Recipes table: click a column to sort by it.
+  document.querySelectorAll("[data-table-sort]").forEach(btn => {
+    btn.onclick = () => {
+      const k = btn.dataset.tableSort;
+      if (k === "name" || k === "rating" || k === "time") { macTableSort = null; activeSortBy = k === "time" ? "quickest" : k; }
+      else macTableSort = k;
+      macFocusList = true;
+      render();
+    };
+  });
+  // Recipe window: tick off ingredients and keep your place in the steps.
+  document.querySelectorAll("[data-ing]").forEach(cb => {
+    cb.onchange = () => { const i = Number(cb.dataset.ing); cb.checked ? macWin.done.add(i) : macWin.done.delete(i); cb.closest("li").classList.toggle("done", cb.checked); };
+  });
+  document.querySelectorAll("[data-step]").forEach(li => {
+    li.onclick = () => macSetStep(Number(li.dataset.step));
+  });
+}
+function macSetStep(i) {
+  const lis = document.querySelectorAll("[data-step]");
+  if (!lis.length) return;
+  macWin.step = Math.max(0, Math.min(lis.length - 1, i));
+  lis.forEach(li => li.classList.toggle("current", Number(li.dataset.step) === macWin.step));
+  lis[macWin.step].scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+if (RECIPE_WINDOW_FILE) {
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest && e.target.closest("input, textarea, select")) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); macSetStep(macWin.step + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); macSetStep(macWin.step - 1); }
+  });
+}
+
 // ---------- McElroy Family Dinners Mac app bridge ----------
 // Only does anything inside the Mac app, which shows the tabs, recipe
 // search and Switch Person as native controls and calls these functions.
 function notifyMacApp() {
   const handler = window.webkit?.messageHandlers?.familyDinners;
   if (!handler) return;
-  const split = currentUser && (activeView === "recipes" || activeView === "vote");
+  const split = currentUser && activeView === "recipes";
   try {
     handler.postMessage({
-      view: activeView, user: currentUser, search: searchQuery,
+      view: activeView, user: currentUser, search: searchQuery, recipeMode: macRecipeMode,
       sidebar: split ? macSidebar() : [], scope: split ? macScope[activeView] : null, sort: activeSortBy,
     });
   } catch (e) {}
@@ -2850,7 +3356,8 @@ window.FamilyDinnersApp = {
     macScope[activeView] = scope || "all";
     render();
   },
-  setSort: (sort) => { activeSortBy = sort || "rating"; if (currentUser) render(); },
+  setSort: (sort) => { activeSortBy = sort || "rating"; macTableSort = null; if (currentUser) render(); },
+  setRecipeMode: (mode) => { if (currentUser) macSetRecipeMode(mode); },
   menuAction: ({ action, arg, id }) => {
     if (!currentUser) return;
     if (action === "vote") toggleVote(id);
@@ -2859,6 +3366,8 @@ window.FamilyDinnersApp = {
     else if (action === "remove") setRemoved(id, true);
     else if (action === "restore") setRemoved(id, false);
     else if (action === "page") location.href = arg;
+    else if (action === "open") macOpenRecipe(arg);
+    else if (action === "clearDay") setTonightRecipe(arg, null);
   },
 };
 

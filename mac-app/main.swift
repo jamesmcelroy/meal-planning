@@ -11,6 +11,11 @@ let views: [(id: String, title: String, symbol: String)] = [
     ("recipes", "Recipes", "book"),
 ]
 
+// How the Recipes tab shows recipes.
+let recipeModes: [(id: String, title: String, symbol: String)] = [
+    ("list", "List", "list.bullet"), ("grid", "Grid", "square.grid.2x2"), ("table", "Table", "tablecells"),
+]
+
 let sortOptions: [(id: String, title: String)] = [
     ("rating", "Highest Rated"), ("name", "Name"), ("quickest", "Quickest to Cook"),
 ]
@@ -20,6 +25,7 @@ extension NSToolbarItem.Identifier {
     static let search = NSToolbarItem.Identifier("search")
     static let person = NSToolbarItem.Identifier("person")
     static let sort = NSToolbarItem.Identifier("sort")
+    static let recipeMode = NSToolbarItem.Identifier("recipeMode")
 }
 
 // MARK: - Sidebar (a native source list; the page says what goes in it)
@@ -168,6 +174,73 @@ final class WebHostController: NSViewController {
     }
 }
 
+// A recipe in its own window: the same site, showing just that recipe (#recipe=<file>).
+final class RecipeWindowController: NSWindowController, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
+    let file: String
+    let home: URL
+    let webView: WKWebView
+    var onClose: (() -> Void)?
+
+    init(file: String, name: String, home: URL) {
+        self.file = file
+        self.home = home
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.userContentController.addUserScript(WKUserScript(
+            source: "document.documentElement.classList.add('in-mac-app'); window.FD_NATIVE = true;",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        webView = WKWebView(frame: .zero, configuration: config)
+        webView.allowsMagnification = true
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 820),
+                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                           backing: .buffered, defer: false)
+        win.title = name.isEmpty ? appName : name
+        win.contentView = webView
+        win.minSize = NSSize(width: 420, height: 360)
+        win.tabbingMode = .automatic
+        win.isReleasedWhenClosed = false
+        super.init(window: win)
+        win.delegate = self
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        var comps = URLComponents(url: home, resolvingAgainstBaseURL: false)!
+        comps.percentEncodedFragment = "recipe=" + (file.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? file)
+        webView.load(URLRequest(url: comps.url!))
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func windowWillClose(_ n: Notification) { onClose?() }
+
+    func webView(_ webView: WKWebView, didFinish nav: WKNavigation!) {
+        if let t = webView.title, !t.isEmpty, webView.url?.fragment?.hasPrefix("recipe=") == true { window?.title = t }
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { return decisionHandler(.allow) }
+        if ["about", "blob", "data"].contains(url.scheme ?? "") || url.host == home.host || action.targetFrame?.isMainFrame == false {
+            return decisionHandler(.allow)
+        }
+        NSWorkspace.shared.open(url)
+        decisionHandler(.cancel)
+    }
+    func webView(_ webView: WKWebView, createWebViewWith c: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url { NSWorkspace.shared.open(url) }
+        return nil
+    }
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = NSAlert(); a.messageText = message; a.addButton(withTitle: "OK")
+        a.beginSheetModal(for: window!) { _ in completionHandler() }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = NSAlert(); a.messageText = message
+        a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+        a.beginSheetModal(for: window!) { r in completionHandler(r == .alertFirstButtonReturn) }
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
                          WKScriptMessageHandler, NSToolbarDelegate, NSSearchFieldDelegate {
     var window: NSWindow!
@@ -187,6 +260,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var sidebarStateSet = false
     var sortItem: NSMenuToolbarItem?
     var currentSort = "rating"
+    let modeControl = NSSegmentedControl()
+    var modeItem: NSToolbarItem?
+    var currentRecipeMode = "list"
+    var recipeWindows: [String: RecipeWindowController] = [:]
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // For testing a local copy: launch with  -homeURL http://localhost:PORT/
@@ -250,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: Toolbar
     func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .views, .flexibleSpace, .sort, .search, .person]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .views, .flexibleSpace, .recipeMode, .sort, .search, .person]
     }
     func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(t)
@@ -270,6 +347,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             let item = NSToolbarItem(itemIdentifier: id)
             item.label = "View"
             item.view = segmented
+            return item
+        case .recipeMode:
+            modeControl.segmentCount = recipeModes.count
+            modeControl.trackingMode = .selectOne
+            modeControl.segmentStyle = .automatic
+            for (i, m) in recipeModes.enumerated() {
+                modeControl.setImage(NSImage(systemSymbolName: m.symbol, accessibilityDescription: m.title), forSegment: i)
+                modeControl.setToolTip("View as \(m.title)", forSegment: i)
+                modeControl.setWidth(32, forSegment: i)
+            }
+            modeControl.target = self
+            modeControl.action = #selector(recipeModeChanged)
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = "View As"
+            item.view = modeControl
+            item.isHidden = true
+            modeItem = item
             return item
         case .search:
             let item = NSSearchToolbarItem(itemIdentifier: id)
@@ -321,6 +415,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         personButton.title = currentUser ?? "Choose person"
         personButton.isEnabled = signedIn
         sortItem?.isHidden = !(signedIn && currentView == "recipes" && onFamilyPage)
+        modeItem?.isHidden = !(signedIn && currentView == "recipes" && onFamilyPage)
+        modeControl.selectedSegment = recipeModes.firstIndex(where: { $0.id == currentRecipeMode }) ?? 0
         window?.subtitle = ""
     }
 
@@ -337,6 +433,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
         if body["type"] as? String == "menu" { showContextMenu(body); return }
+        if body["type"] as? String == "openRecipe" { openRecipeWindow(body); return }
+        if let m = body["recipeMode"] as? String { currentRecipeMode = m }
         currentView = body["view"] as? String ?? currentView
         currentUser = body["user"] as? String
         if let s = body["search"] as? String, let field = searchItem?.searchField,
@@ -382,6 +480,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if onFamilyPage { callPage("window.FamilyDinnersApp && FamilyDinnersApp.setSearch(\(jsString(q)))") }
         else { pendingSearch = q; webView.load(URLRequest(url: homeURL)) }
     }
+    @objc func recipeModeChanged() {
+        let i = modeControl.selectedSegment
+        guard i >= 0 && i < recipeModes.count else { return }
+        setRecipeMode(recipeModes[i].id)
+    }
+    @objc func recipeModeMenu(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String { setRecipeMode(id) }
+    }
+    func setRecipeMode(_ id: String) {
+        currentRecipeMode = id
+        if currentView != "recipes" { show(view: "recipes") }
+        callPage("window.FamilyDinnersApp && FamilyDinnersApp.setRecipeMode && FamilyDinnersApp.setRecipeMode(\(jsString(id)))")
+        updateControls()
+    }
+
+    // Opens a recipe in its own window, or brings it forward if it's already open.
+    func openRecipeWindow(_ body: [String: Any]) {
+        guard let file = body["file"] as? String, !file.isEmpty else { return }
+        if let existing = recipeWindows[file] { existing.showWindow(nil); return }
+        let wc = RecipeWindowController(file: file, name: body["name"] as? String ?? "", home: homeURL)
+        wc.onClose = { [weak self] in self?.recipeWindows[file] = nil }
+        recipeWindows[file] = wc
+        if let w = wc.window {
+            if let last = NSApp.windows.last(where: { $0 !== w && $0.isVisible && $0 !== window }) {
+                w.setFrameTopLeftPoint(NSPoint(x: last.frame.minX + 24, y: last.frame.maxY - 24))
+            } else {
+                let f = window.frame
+                w.setFrameTopLeftPoint(NSPoint(x: min(f.maxX - 200, f.minX + f.width * 0.45), y: f.maxY - 60))
+            }
+        }
+        wc.showWindow(nil)
+    }
+
     @objc func setSort(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         currentSort = id
@@ -529,6 +660,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if item.action == #selector(setAppearance(_:)) {
             item.state = (item.representedObject as? String) == (UserDefaults.standard.string(forKey: "appearance") ?? "system") ? .on : .off
         }
+        if item.action == #selector(recipeModeMenu(_:)) {
+            item.state = (item.representedObject as? String) == currentRecipeMode ? .on : .off
+            return currentUser != nil
+        }
         if item.action == #selector(setSort(_:)) {
             item.state = (item.representedObject as? String) == currentSort ? .on : .off
             return currentUser != nil && currentView == "recipes" && onFamilyPage
@@ -578,11 +713,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             let i = item(o.title, #selector(setSort(_:)), "", mine: true); i.representedObject = o.id; sortMenu.addItem(i)
         }
         let sortMenuItem = NSMenuItem(title: "Sort By", action: nil, keyEquivalent: ""); sortMenuItem.submenu = sortMenu
+        let modeItems = recipeModes.enumerated().map { (i, m) -> NSMenuItem in
+            let it = item("Recipes as \(m.title)", #selector(recipeModeMenu(_:)), "\(i + 1)", [.command, .option], mine: true)
+            it.representedObject = m.id; return it
+        }
         add("View", [
             item("Show Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]), .separator(),
             item("Meal Plan", #selector(showMealPlan), "1", mine: true),
             item("Vote", #selector(showVote), "2", mine: true),
-            item("Recipes", #selector(showRecipes), "3", mine: true), .separator(),
+            item("Recipes", #selector(showRecipes), "3", mine: true), .separator()] + modeItems + [
             sortMenuItem, .separator(),
             appearanceItem, .separator(),
             item("Reload", #selector(reload), "r", mine: true), .separator(),

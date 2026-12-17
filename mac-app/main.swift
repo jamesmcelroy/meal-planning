@@ -564,6 +564,28 @@ final class CalendarSettingsController: NSWindowController {
         return t
     }
 
+    /// A 14-pt rounded square in the calendar's color; checked adds a check mark.
+    static func box(_ color: NSColor?, checked: Bool) -> NSImage {
+        let fill = (color ?? .systemGray).usingColorSpace(.sRGB) ?? .systemGray
+        let lum = 0.299 * fill.redComponent + 0.587 * fill.greenComponent + 0.114 * fill.blueComponent
+        let img = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { r in
+            let rect = r.insetBy(dx: 0.5, dy: 0.5)
+            let path = NSBezierPath(roundedRect: rect, xRadius: 3.5, yRadius: 3.5)
+            fill.setFill(); path.fill()
+            // A hairline edge so very light calendars (white, pale yellow) still show a box.
+            NSColor.black.withAlphaComponent(lum > 0.8 ? 0.35 : 0.12).setStroke(); path.lineWidth = 1; path.stroke()
+            if checked {
+                let m = NSBezierPath()
+                m.move(to: NSPoint(x: 3.6, y: 7.2)); m.line(to: NSPoint(x: 6.0, y: 4.6)); m.line(to: NSPoint(x: 10.6, y: 9.8))
+                m.lineWidth = 2; m.lineCapStyle = .round; m.lineJoinStyle = .round
+                (lum > 0.8 ? NSColor.black : NSColor.white).setStroke(); m.stroke()
+            }
+            return true
+        }
+        img.accessibilityDescription = nil
+        return img
+    }
+
     func reload() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         stack.addArrangedSubview(label("Show events on Meal Plan", bold: true))
@@ -591,8 +613,12 @@ final class CalendarSettingsController: NSWindowController {
             for c in g.calendars {
                 let b = NSButton(checkboxWithTitle: c.title, target: self, action: #selector(toggled(_:)))
                 b.state = chosen.contains(c.calendarIdentifier) ? .on : .off
-                // The checked box takes the calendar's color, as in Calendar's own list; the name stays the normal text color.
-                b.bezelColor = c.color
+                // Like Calendar's own list: the box is always the calendar's color, with a
+                // white check when on. Still a real checkbox (keyboard, VoiceOver).
+                b.image = Self.box(c.color, checked: false)
+                b.alternateImage = Self.box(c.color, checked: true)
+                b.imagePosition = .imageLeading
+                b.imageHugsTitle = true
                 b.identifier = NSUserInterfaceItemIdentifier(c.calendarIdentifier)
                 b.setAccessibilityLabel("Show \(c.title) on Meal Plan")
                 stack.addArrangedSubview(b)

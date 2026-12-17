@@ -591,10 +591,9 @@ final class CalendarSettingsController: NSWindowController {
             for c in g.calendars {
                 let b = NSButton(checkboxWithTitle: c.title, target: self, action: #selector(toggled(_:)))
                 b.state = chosen.contains(c.calendarIdentifier) ? .on : .off
-                // The calendar's color as a dot before its name (an image would replace the checkbox).
-                let t = NSMutableAttributedString(string: "● ", attributes: [.foregroundColor: c.color ?? NSColor.systemGray, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)])
-                t.append(NSAttributedString(string: c.title, attributes: [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]))
-                b.attributedTitle = t
+                // The checkbox takes the calendar's color, as in Calendar's own list.
+                b.bezelColor = c.color
+                b.contentTintColor = c.color
                 b.identifier = NSUserInterfaceItemIdentifier(c.calendarIdentifier)
                 b.setAccessibilityLabel("Show \(c.title) on Meal Plan")
                 stack.addArrangedSubview(b)

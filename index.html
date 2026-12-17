@@ -282,6 +282,27 @@
   /* ---------- Vote view ---------- */
   .vote-card{display:flex;align-items:center;gap:14px}
   .vote-card .info{flex:1}
+  .vote-card[data-open-recipe]{cursor:pointer}
+  .vote-card[data-open-recipe]:focus-visible{outline:2px solid var(--accent-blue-aa);outline-offset:2px}
+
+  /* ---------- Recipe view (modal from the Vote tab) ---------- */
+  .recipe-dialog{
+    width:min(640px, calc(100vw - 32px));max-height:min(85vh, 900px);padding:0;border:none;margin:auto;inset:0;
+    border-radius:16px;background:var(--surface-secondary);color:var(--label);box-shadow:var(--shadow-modal);
+    display:none;flex-direction:column;overflow:hidden;
+  }
+  .recipe-dialog[open]{display:flex}
+  .recipe-dialog::backdrop{background:rgba(0,0,0,0.45)}
+  .recipe-dialog .rd-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 20px 12px;border-bottom:0.5px solid var(--separator)}
+  .recipe-dialog h2{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.26px}
+  .recipe-dialog .rd-close{flex:none;width:32px;height:32px;border-radius:9999px;background:var(--fill-quaternary);color:var(--label-secondary);font-size:14px}
+  .recipe-dialog .rd-body{overflow:auto;padding:16px 20px 24px}
+  .recipe-dialog .rd-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;line-height:18px;color:var(--label-secondary);margin-bottom:10px}
+  .recipe-dialog .rd-desc{font-size:15px;line-height:21px;color:var(--label-secondary);margin-bottom:8px}
+  .recipe-dialog h3{font-size:17px;line-height:22px;font-weight:600;margin:18px 0 8px}
+  .recipe-dialog ul, .recipe-dialog ol{padding-left:22px;font-size:15px;line-height:21px}
+  .recipe-dialog li{margin-bottom:6px}
+  .recipe-dialog .rd-full{display:inline-block;margin-top:18px;color:var(--accent-blue);font-weight:600;font-size:15px}
   .vote-count{
     display:flex;flex-direction:column;align-items:center;gap:4px;min-width:44px;
   }
@@ -615,6 +636,7 @@
   </header>
 
   <main id="main"></main>
+  <dialog id="recipeDialog" class="recipe-dialog" aria-labelledby="recipeDialogTitle"></dialog>
 
   <nav class="tabs">
     <button data-view="tonight" class="active"><span class="ic">🍽️</span>Meal Plan</button>
@@ -1227,7 +1249,7 @@ function voteCardHtml(entry, weekVotes, untested) {
   const mins = iso8601ToMinutes(recipe.totalTime);
   const ratingLabel = untested ? "Not yet tried" : (avgStars(id) ? "★ " + avgStars(id).toFixed(1) : "Not yet rated");
   return `
-    <div class="card vote-card">
+    <div class="card vote-card" data-open-recipe="${escapeHtml(entry.file)}" role="button" tabindex="0" aria-label="View ${escapeHtml(recipe.name)}">
       <div class="info">
         <h3>${escapeHtml(recipe.name)}</h3>
         <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${ratingLabel}</span></div>
@@ -1238,6 +1260,60 @@ function voteCardHtml(entry, weekVotes, untested) {
       </div>
     </div>`;
 }
+
+// ---------- Recipe view (modal) ----------
+// Opened by clicking a card on the Vote tab. Built from the recipe's own
+// structured data (already loaded for every recipe), with a link to the
+// full recipe page.
+function recipeStepsHtml(instructions) {
+  const steps = [];
+  const walk = (item) => {
+    if (!item) return;
+    if (typeof item === "string") { steps.push({ text: item }); return; }
+    if (Array.isArray(item)) { item.forEach(walk); return; }
+    if (item["@type"] === "HowToSection") { walk(item.itemListElement); return; }
+    if (item.text) steps.push({ name: item.name, text: item.text });
+  };
+  walk(instructions);
+  if (!steps.length) return "";
+  return `<h3>Steps</h3><ol class="rd-steps">${steps.map(st =>
+    `<li>${st.name && st.name !== st.text ? `<strong>${escapeHtml(st.name)}.</strong> ` : ""}${escapeHtml(st.text)}</li>`
+  ).join("")}</ol>`;
+}
+
+function openRecipe(file) {
+  const recipe = recipeDetails[file];
+  const dialog = document.getElementById("recipeDialog");
+  if (!recipe || !dialog) return;
+  const id = recipeIdFromFile(file);
+  const mins = iso8601ToMinutes(recipe.totalTime);
+  const yieldText = Array.isArray(recipe.recipeYield) ? recipe.recipeYield[0] : recipe.recipeYield;
+  const avg = avgStars(id);
+  const meta = [mins ? `${mins} min` : "", yieldText ? escapeHtml(String(yieldText)) : "", avg ? `★ ${avg.toFixed(1)}` : ""].filter(Boolean);
+  const ingredients = recipe.recipeIngredient || [];
+  dialog.innerHTML = `
+    <div class="rd-head">
+      <h2 id="recipeDialogTitle">${escapeHtml(recipe.name)}</h2>
+      <button type="button" class="rd-close" data-close-recipe aria-label="Close">✕</button>
+    </div>
+    <div class="rd-body">
+      ${meta.length ? `<div class="rd-meta">${meta.map(m => `<span>${m}</span>`).join("")}</div>` : ""}
+      ${recipe.description ? `<p class="rd-desc">${escapeHtml(recipe.description)}</p>` : ""}
+      ${ingredients.length ? `<h3>Ingredients</h3><ul class="rd-ingredients">${ingredients.map(i => `<li>${escapeHtml(i)}</li>`).join("")}</ul>` : ""}
+      ${recipeStepsHtml(recipe.recipeInstructions)}
+      <a class="rd-full" href="${escapeHtml(file)}">Open the full recipe page</a>
+    </div>`;
+  dialog.querySelector("[data-close-recipe]").onclick = () => dialog.close();
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  dialog.querySelector(".rd-body").scrollTop = 0;
+}
+
+document.addEventListener("click", (e) => {
+  // Click on the dimmed backdrop (the dialog itself, outside its content) closes it.
+  const dialog = document.getElementById("recipeDialog");
+  if (dialog && dialog.open && e.target === dialog) dialog.close();
+});
 
 function renderVoteView() {
   const weekVotes = votes[CURRENT_WEEK] || {};
@@ -1733,6 +1809,17 @@ function attachHandlers() {
         if (!ok) return;
       }
       setTonightRecipe(dateKey, recipeId);
+    };
+  });
+  document.querySelectorAll("[data-open-recipe]").forEach(card => {
+    card.onclick = (e) => {
+      if (e.target.closest("button, a, select, .ds-dd")) return; // the vote button keeps its own job
+      openRecipe(card.dataset.openRecipe);
+    };
+    card.onkeydown = (e) => {
+      if (e.target !== card || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      openRecipe(card.dataset.openRecipe);
     };
   });
   document.querySelectorAll("[data-vote]").forEach(btn => {

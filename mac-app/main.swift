@@ -11,10 +11,161 @@ let views: [(id: String, title: String, symbol: String)] = [
     ("recipes", "Recipes", "book"),
 ]
 
+let sortOptions: [(id: String, title: String)] = [
+    ("rating", "Highest Rated"), ("name", "Name"), ("quickest", "Quickest to Cook"),
+]
+
 extension NSToolbarItem.Identifier {
     static let views = NSToolbarItem.Identifier("views")
     static let search = NSToolbarItem.Identifier("search")
     static let person = NSToolbarItem.Identifier("person")
+    static let sort = NSToolbarItem.Identifier("sort")
+}
+
+// MARK: - Sidebar (a native source list; the page says what goes in it)
+final class SidebarNode {
+    let id: String, title: String, symbol: String?, count: Int?, isGroup: Bool
+    var children: [SidebarNode] = []
+    init(id: String, title: String, symbol: String?, count: Int?, isGroup: Bool) {
+        self.id = id; self.title = title; self.symbol = symbol; self.count = count; self.isGroup = isGroup
+    }
+}
+
+final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
+    let outline = NSOutlineView()
+    var sections: [SidebarNode] = []
+    var onSelect: ((String) -> Void)?
+    private var suppress = false
+    private var signature = ""
+
+    override func loadView() {
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("main"))
+        outline.addTableColumn(col)
+        outline.outlineTableColumn = col
+        outline.headerView = nil
+        outline.style = .sourceList
+        outline.floatsGroupRows = false
+        outline.rowSizeStyle = .default
+        outline.backgroundColor = .clear
+        outline.dataSource = self
+        outline.delegate = self
+        outline.setAccessibilityLabel("Sidebar")
+        scroll.documentView = outline
+        view = scroll
+    }
+
+    func update(_ raw: [[String: Any]], selected: String?) {
+        let data = (try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys])) ?? Data()
+        let sig = (String(data: data, encoding: .utf8) ?? "") + "|" + (selected ?? "")
+        if sig == signature { return }
+        signature = sig
+        sections = raw.map { s in
+            let title = s["title"] as? String ?? ""
+            let g = SidebarNode(id: "group:" + title, title: title, symbol: nil, count: nil, isGroup: true)
+            g.children = (s["items"] as? [[String: Any]] ?? []).map {
+                SidebarNode(id: $0["id"] as? String ?? "", title: $0["title"] as? String ?? "",
+                            symbol: $0["symbol"] as? String, count: $0["count"] as? Int, isGroup: false)
+            }
+            return g
+        }
+        suppress = true
+        let top = outline.enclosingScrollView?.contentView.bounds.origin ?? .zero
+        outline.reloadData()
+        outline.expandItem(nil, expandChildren: true)
+        outline.deselectAll(nil)
+        for row in 0..<outline.numberOfRows where (outline.item(atRow: row) as? SidebarNode)?.id == selected {
+            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
+        outline.enclosingScrollView?.contentView.scroll(to: top)
+        suppress = false
+    }
+
+    func outlineView(_ o: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        (item as? SidebarNode)?.children.count ?? sections.count
+    }
+    func outlineView(_ o: NSOutlineView, child i: Int, ofItem item: Any?) -> Any {
+        (item as? SidebarNode)?.children[i] ?? sections[i]
+    }
+    func outlineView(_ o: NSOutlineView, isItemExpandable item: Any) -> Bool { (item as? SidebarNode)?.isGroup ?? false }
+    func outlineView(_ o: NSOutlineView, isGroupItem item: Any) -> Bool { (item as? SidebarNode)?.isGroup ?? false }
+    func outlineView(_ o: NSOutlineView, shouldSelectItem item: Any) -> Bool { !((item as? SidebarNode)?.isGroup ?? true) }
+
+    func outlineView(_ o: NSOutlineView, viewFor col: NSTableColumn?, item: Any) -> NSView? {
+        guard let n = item as? SidebarNode else { return nil }
+        let cell = NSTableCellView()
+        let text = NSTextField(labelWithString: n.title)
+        text.lineBreakMode = .byTruncatingTail
+        text.translatesAutoresizingMaskIntoConstraints = false
+        cell.textField = text
+        cell.addSubview(text)
+        if n.isGroup {
+            NSLayoutConstraint.activate([
+                text.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+                text.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
+                text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+            return cell
+        }
+        let image = NSImageView()
+        image.image = NSImage(systemSymbolName: n.symbol ?? "tag", accessibilityDescription: nil)
+            ?? NSImage(systemSymbolName: "tag", accessibilityDescription: nil)
+        image.translatesAutoresizingMaskIntoConstraints = false
+        cell.imageView = image
+        cell.addSubview(image)
+        let count = NSTextField(labelWithString: n.count.map(String.init) ?? "")
+        count.textColor = .secondaryLabelColor
+        count.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize(for: .small), weight: .regular)
+        count.alignment = .right
+        count.translatesAutoresizingMaskIntoConstraints = false
+        count.setContentCompressionResistancePriority(.required, for: .horizontal)
+        cell.addSubview(count)
+        NSLayoutConstraint.activate([
+            image.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+            image.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            image.widthAnchor.constraint(equalToConstant: 18),
+            text.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 6),
+            text.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            count.leadingAnchor.constraint(greaterThanOrEqualTo: text.trailingAnchor, constant: 6),
+            count.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+            count.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+        cell.setAccessibilityLabel(n.count.map { "\(n.title), \($0)" } ?? n.title)
+        return cell
+    }
+
+    func outlineViewSelectionDidChange(_ note: Notification) {
+        if suppress { return }
+        if let node = outline.item(atRow: outline.selectedRow) as? SidebarNode, !node.isGroup { onSelect?(node.id) }
+    }
+}
+
+// The window's split view; the sidebar toggle is off when the current tab has no sidebar.
+final class MainSplitController: NSSplitViewController {
+    var sidebarAvailable = false
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(toggleSidebar(_:)) && !sidebarAvailable { return false }
+        return super.validateUserInterfaceItem(item)
+    }
+}
+
+// Holds the web view below the toolbar.
+final class WebHostController: NSViewController {
+    let webView: WKWebView
+    init(webView: WKWebView) { self.webView = webView; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { fatalError() }
+    override func loadView() {
+        let v = NSView()
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        v.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: v.safeAreaLayoutGuide.topAnchor),
+            webView.leadingAnchor.constraint(equalTo: v.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: v.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: v.bottomAnchor)])
+        view = v
+    }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
@@ -29,6 +180,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var currentUser: String?
     var pendingView: String?
     var pendingSearch: String?
+    let split = MainSplitController()
+    let sidebar = SidebarController()
+    var sidebarItem: NSSplitViewItem!
+    var sidebarWanted = true      // the person's own show/hide choice for tabs that have a sidebar
+    var sidebarStateSet = false
+    var sortItem: NSMenuToolbarItem?
+    var currentSort = "rating"
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // For testing a local copy: launch with  -homeURL http://localhost:PORT/
@@ -54,12 +212,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
 
+        sidebar.onSelect = { [weak self] id in
+            self?.callPage("window.FamilyDinnersApp && FamilyDinnersApp.setScope(\(self?.jsString(id) ?? "''"))")
+        }
+        sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
+        sidebarItem.minimumThickness = 210
+        sidebarItem.maximumThickness = 300
+        sidebarItem.canCollapse = true
+        sidebarItem.isCollapsed = true
+        split.addSplitViewItem(sidebarItem)
+        split.addSplitViewItem(NSSplitViewItem(viewController: WebHostController(webView: webView)))
+        split.splitView.autosaveName = "FamilyDinnersSplit"
+
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = appName
-        window.minSize = NSSize(width: 900, height: 600)
-        window.contentView = webView
+        window.contentViewController = split
+        window.setContentSize(NSSize(width: 1280, height: 860))
+        window.minSize = NSSize(width: 960, height: 600)
         window.toolbarStyle = .unified
         let toolbar = NSToolbar(identifier: "main")
         toolbar.delegate = self
@@ -79,7 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: Toolbar
     func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, .views, .flexibleSpace, .search, .person]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .views, .flexibleSpace, .sort, .search, .person]
     }
     func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(t)
@@ -111,6 +282,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item.label = "Search"
             searchItem = item
             return item
+        case .sort:
+            let item = NSMenuToolbarItem(itemIdentifier: id)
+            item.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: "Sort")
+            item.label = "Sort"
+            item.toolTip = "Sort recipes"
+            let menu = NSMenu(title: "Sort By")
+            for o in sortOptions {
+                let mi = NSMenuItem(title: o.title, action: #selector(setSort(_:)), keyEquivalent: "")
+                mi.target = self; mi.representedObject = o.id; menu.addItem(mi)
+            }
+            item.menu = menu
+            item.showsIndicator = true
+            item.isHidden = true
+            sortItem = item
+            return item
         case .person:
             personButton.bezelStyle = .toolbar
             personButton.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: "Person")
@@ -134,16 +320,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         searchItem?.searchField.isEnabled = signedIn
         personButton.title = currentUser ?? "Choose person"
         personButton.isEnabled = signedIn
+        sortItem?.isHidden = !(signedIn && currentView == "recipes" && onFamilyPage)
         window?.subtitle = ""
+    }
+
+    // Shows the sidebar on tabs that have one (unless the person hid it) and hides it elsewhere.
+    func setSidebar(available: Bool) {
+        if available == split.sidebarAvailable && sidebarItem.isCollapsed == (!available || !sidebarWanted) { return }
+        if !available && split.sidebarAvailable { sidebarWanted = !sidebarItem.isCollapsed }
+        split.sidebarAvailable = available
+        let collapse = !available || !sidebarWanted
+        if sidebarItem.isCollapsed != collapse { sidebarItem.animator().isCollapsed = collapse }
     }
 
     // MARK: Page bridge
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
+        if body["type"] as? String == "menu" { showContextMenu(body); return }
         currentView = body["view"] as? String ?? currentView
         currentUser = body["user"] as? String
         if let s = body["search"] as? String, let field = searchItem?.searchField,
            field.currentEditor() == nil, field.stringValue != s { field.stringValue = s }
+        if let s = body["sort"] as? String { currentSort = s }
+        let sections = body["sidebar"] as? [[String: Any]] ?? []
+        if !sections.isEmpty { sidebar.update(sections, selected: body["scope"] as? String) }
+        // Leave a sidebar the person just hid alone; only follow the tab when it changes.
+        let available = !sections.isEmpty && currentUser != nil
+        if available != split.sidebarAvailable || !sidebarStateSet { sidebarStateSet = true; setSidebar(available: available) }
         updateControls()
     }
 
@@ -179,6 +382,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if onFamilyPage { callPage("window.FamilyDinnersApp && FamilyDinnersApp.setSearch(\(jsString(q)))") }
         else { pendingSearch = q; webView.load(URLRequest(url: homeURL)) }
     }
+    @objc func setSort(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        currentSort = id
+        callPage("window.FamilyDinnersApp && FamilyDinnersApp.setSort(\(jsString(id)))")
+    }
+
+    // MARK: Right-click menus (the page describes the items; macOS draws the menu)
+    func showContextMenu(_ body: [String: Any]) {
+        guard let items = body["items"] as? [[String: Any]] else { return }
+        let menu = contextMenu(items, recipeId: body["id"] as? String ?? "")
+        let point = webView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        menu.popUp(positioning: nil, at: point, in: webView)
+    }
+    func contextMenu(_ items: [[String: Any]], recipeId: String) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for it in items {
+            if it["separator"] as? Bool == true { menu.addItem(.separator()); continue }
+            let mi = NSMenuItem(title: it["title"] as? String ?? "", action: #selector(contextAction(_:)), keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = ["action": it["action"] as? String ?? "", "arg": it["arg"] as? String ?? "", "id": recipeId]
+            mi.isEnabled = it["enabled"] as? Bool ?? true
+            if let sym = it["symbol"] as? String { mi.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil) }
+            if let sub = it["submenu"] as? [[String: Any]] {
+                mi.action = nil
+                mi.submenu = contextMenu(sub, recipeId: recipeId)
+            }
+            menu.addItem(mi)
+        }
+        return menu
+    }
+    @objc func contextAction(_ sender: NSMenuItem) {
+        guard let d = sender.representedObject as? [String: String],
+              let data = try? JSONSerialization.data(withJSONObject: d),
+              let json = String(data: data, encoding: .utf8) else { return }
+        callPage("window.FamilyDinnersApp && FamilyDinnersApp.menuAction(\(json))")
+    }
+
     @objc func findRecipes() {
         guard let item = searchItem else { return }
         item.beginSearchInteraction()
@@ -192,6 +433,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if !onFamilyPage {
             // Recipe pages: no tab is selected, but the controls still work (they bring you back).
             segmented.selectedSegment = -1
+            setSidebar(available: false)
+            updateControls()
             return
         }
         // Don't start with a field focused (WebKit would pop open the date picker).
@@ -286,6 +529,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if item.action == #selector(setAppearance(_:)) {
             item.state = (item.representedObject as? String) == (UserDefaults.standard.string(forKey: "appearance") ?? "system") ? .on : .off
         }
+        if item.action == #selector(setSort(_:)) {
+            item.state = (item.representedObject as? String) == currentSort ? .on : .off
+            return currentUser != nil && currentView == "recipes" && onFamilyPage
+        }
         if [#selector(showMealPlan), #selector(showVote), #selector(showRecipes), #selector(findRecipes), #selector(switchPerson)].contains(item.action) {
             return currentUser != nil
         }
@@ -326,10 +573,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let appearanceMenu = NSMenu(title: "Appearance")
         [appearance("Use System Setting", "system"), appearance("Light", "light"), appearance("Dark", "dark")].forEach { appearanceMenu.addItem($0) }
         let appearanceItem = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: ""); appearanceItem.submenu = appearanceMenu
+        let sortMenu = NSMenu(title: "Sort By")
+        for o in sortOptions {
+            let i = item(o.title, #selector(setSort(_:)), "", mine: true); i.representedObject = o.id; sortMenu.addItem(i)
+        }
+        let sortMenuItem = NSMenuItem(title: "Sort By", action: nil, keyEquivalent: ""); sortMenuItem.submenu = sortMenu
         add("View", [
+            item("Show Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]), .separator(),
             item("Meal Plan", #selector(showMealPlan), "1", mine: true),
             item("Vote", #selector(showVote), "2", mine: true),
             item("Recipes", #selector(showRecipes), "3", mine: true), .separator(),
+            sortMenuItem, .separator(),
             appearanceItem, .separator(),
             item("Reload", #selector(reload), "r", mine: true), .separator(),
             item("Actual Size", #selector(zoomReset), "0", mine: true),

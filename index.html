@@ -176,6 +176,75 @@
   html.in-mac-app header.top, html.in-mac-app nav.tabs, html.in-mac-app #recipeSearch { display: none !important; }
   html.in-mac-app #app > main { grid-row: 1 / span 2; }
 
+  /* ---------- Mac app: Recipes and Vote as a native list + detail ----------
+     Only inside the Mac app (html.in-mac-app). The app supplies a native
+     sidebar, sort menu and right-click menus; the page draws the list and
+     the selected recipe using macOS system colors, the Mac's own accent
+     color, native checkboxes, push buttons and pop-up buttons. */
+  html.in-mac-app{
+    --mac-accent:var(--accent-blue); --mac-sel:var(--accent-blue); --mac-sel-dim:var(--fill-quaternary);
+    --mac-label:var(--label); --mac-label-2:var(--label-secondary); --mac-label-3:var(--label-tertiary);
+    --mac-sep:var(--separator); --mac-bg:var(--surface-primary); --mac-on-sel:#ffffff;
+  }
+  @supports (color: -apple-system-control-accent){
+    html.in-mac-app{
+      --mac-accent:-apple-system-control-accent;
+      --mac-sel:-apple-system-selected-content-background;
+      --mac-sel-dim:-apple-system-unemphasized-selected-content-background;
+      --mac-label:-apple-system-label; --mac-label-2:-apple-system-secondary-label; --mac-label-3:-apple-system-tertiary-label;
+      --mac-sep:-apple-system-separator; --mac-bg:-apple-system-text-background; --mac-on-sel:-apple-system-alternate-selected-control-text;
+    }
+  }
+  html.in-mac-app body:has(main.mac-split-main){overflow:hidden}
+  html.in-mac-app main.mac-split-main{display:block;padding:0;height:100vh;overflow:hidden}
+  .mac-split{
+    display:grid;grid-template-columns:minmax(250px,34%) minmax(0,1fr);height:100vh;
+    background:var(--mac-bg);color:var(--mac-label);
+    font-family:-apple-system,system-ui,sans-serif;font-size:13px;line-height:16px;letter-spacing:0;
+  }
+  .mac-list{overflow-y:auto;border-right:1px solid var(--mac-sep);padding:6px 10px 12px;outline:none}
+  .mac-section-head{
+    position:sticky;top:-6px;z-index:1;background:var(--mac-bg);
+    padding:12px 8px 5px;font-size:11px;line-height:14px;font-weight:700;color:var(--mac-label-2);
+  }
+  .mac-row{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:6px;cursor:default;user-select:none;-webkit-user-select:none}
+  .mac-row + .mac-row{margin-top:1px}
+  .mac-row-text{flex:1;min-width:0}
+  .mac-row-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mac-row-sub{margin-top:2px;font-size:12px;line-height:15px;color:var(--mac-label-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mac-row-trail{flex:none;font-size:12px;color:var(--mac-label-2);font-variant-numeric:tabular-nums}
+  .mac-count{min-width:18px;text-align:right}
+  .mac-row.selected{background:var(--mac-sel-dim)}
+  .mac-list:focus .mac-row.selected{background:var(--mac-sel);color:var(--mac-on-sel)}
+  .mac-list:focus .mac-row.selected .mac-row-sub,
+  .mac-list:focus .mac-row.selected .mac-row-trail{color:var(--mac-on-sel);opacity:0.85}
+  .mac-check{flex:none;margin:0;width:14px;height:14px;accent-color:var(--mac-accent)}
+  .mac-list-empty{padding:24px 8px;color:var(--mac-label-3);text-align:center}
+
+  .mac-detail{overflow-y:auto;user-select:text;-webkit-user-select:text}
+  .mac-detail-inner{max-width:760px;padding:26px 32px 56px}
+  .mac-detail h1{font-family:-apple-system,system-ui,sans-serif;font-size:22px;line-height:28px;font-weight:700;letter-spacing:0}
+  .mac-meta{margin-top:4px;color:var(--mac-label-2)}
+  .mac-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 4px}
+  .mac-btn, .mac-popup{all:revert;font:13px -apple-system,system-ui,sans-serif;margin:0}
+  .mac-btn.primary{
+    appearance:none;-webkit-appearance:none;border:none;border-radius:6px;padding:4px 12px;
+    background:var(--mac-accent);color:#ffffff;font-weight:500;cursor:default;
+  }
+  .mac-btn.primary:active{filter:brightness(0.9)}
+  .mac-vote-note{color:var(--mac-label-2);font-size:12px}
+  .mac-desc{margin-top:14px;font-size:13px;line-height:18px}
+  .mac-detail h2, .mac-detail h3{font-family:-apple-system,system-ui,sans-serif;font-size:15px;line-height:20px;font-weight:700;letter-spacing:0;margin:24px 0 8px;color:var(--mac-label)}
+  .mac-detail .rd-ingredients, .mac-detail .rd-steps{padding-left:20px;font-size:13px;line-height:18px}
+  .mac-detail .rd-ingredients li{margin:3px 0}
+  .mac-detail .rd-steps li{margin:0 0 8px;padding-left:2px}
+  .mac-detail .per-person{margin-bottom:8px}
+  .mac-detail .chip{font-size:12px}
+  .mac-detail textarea.comment{font-size:13px;line-height:18px}
+  .mac-link{display:inline-block;margin-top:20px;color:var(--mac-accent);text-decoration:none}
+  .mac-link:hover{text-decoration:underline}
+  .mac-empty{display:flex;align-items:center;justify-content:center;height:100%;color:var(--mac-label-3);font-size:20px;line-height:24px;font-weight:600}
+
   /* ---------- Desktop menus: HIG Foundations FilterBar dropdown (ds-dd) and
      popover menu options (ds-pop__opt), copied from the design system's
      components/bundle.css. On 900px+ screens each native <select> is hidden
@@ -1009,6 +1078,22 @@ async function setTonightRecipe(dateKey, recipeId) {
   await fb.setDoc(ref, { recipeId, setBy: currentUser, setAt: new Date().toISOString() }, { merge: true });
 }
 
+// Puts a recipe on a day, asking first if that day already has a dinner.
+function assignRecipeToDay(recipeId, dateKey) {
+  const existingId = menu[dateKey]?.recipeId || null;
+  if (existingId && existingId !== recipeId) {
+    const existingEntry = recipesIndex.find(r => recipeIdFromFile(r.file) === existingId);
+    const existingRecipe = existingEntry ? recipeDetails[existingEntry.file] : null;
+    const newEntry = recipesIndex.find(r => recipeIdFromFile(r.file) === recipeId);
+    const newRecipe = newEntry ? recipeDetails[newEntry.file] : null;
+    const ok = confirm(
+      `Replace ${friendlyDateLabel(dateKey)}'s dinner (currently ${existingRecipe ? existingRecipe.name : "something"}) with ${newRecipe ? newRecipe.name : "this"}?`
+    );
+    if (!ok) return;
+  }
+  setTonightRecipe(dateKey, recipeId);
+}
+
 async function toggleQueue(recipeId) {
   if (!currentUser) return;
   if (!db) { alert("Not connected — the list can't be saved right now. Check your internet connection."); return; }
@@ -1437,6 +1522,7 @@ function openMealPicker(dateKey) {
 }
 
 function renderVoteView() {
+  if (IN_MAC_APP) return macSplitHtml("vote");
   const weekVotes = votes[CURRENT_WEEK] || {};
   // "active" recipes are ones the family has actually cooked and rated
   // through this app -- the known-good pool, grouped by category below,
@@ -1617,6 +1703,7 @@ function upNextSectionHtml() {
 
 
 function renderRecipesView() {
+  if (IN_MAC_APP) return macSplitHtml("recipes");
   // Shows every known recipe -- active, candidate, and unproven alike --
   // not just the cooked-and-rated "active" set. The Status filter below
   // (Recipes tab only, never shared with Choose) is how James narrows
@@ -1770,8 +1857,13 @@ function render() {
   else if (activeView === "vote") html += renderVoteView();
   else html += renderRecipesView();
   const openMenu = main.querySelector(".ds-dd[open]")?.dataset.menuId || null;
+  const macState = IN_MAC_APP ? macCaptureState(main) : null;
   main.innerHTML = html;
+  const macSplit = IN_MAC_APP && (activeView === "recipes" || activeView === "vote");
+  main.classList.toggle("mac-split-main", macSplit);
+  main.dataset.macView = macSplit ? activeView : "";
   attachHandlers();
+  if (macState) macRestoreState(main, macState);
   enhanceSelects(main, openMenu);
   refreshRecipeDialogVote();
   notifyMacApp();
@@ -1913,18 +2005,7 @@ function attachHandlers() {
       const dateKey = sel.value;
       sel.value = ""; // one-shot action, not a persistent field
       if (!dateKey) return;
-      const existingId = menu[dateKey]?.recipeId || null;
-      if (existingId && existingId !== recipeId) {
-        const existingEntry = recipesIndex.find(r => recipeIdFromFile(r.file) === existingId);
-        const existingRecipe = existingEntry ? recipeDetails[existingEntry.file] : null;
-        const newEntry = recipesIndex.find(r => recipeIdFromFile(r.file) === recipeId);
-        const newRecipe = newEntry ? recipeDetails[newEntry.file] : null;
-        const ok = confirm(
-          `Replace ${friendlyDateLabel(dateKey)}'s dinner (currently ${existingRecipe ? existingRecipe.name : "something"}) with ${newRecipe ? newRecipe.name : "this"}?`
-        );
-        if (!ok) return;
-      }
-      setTonightRecipe(dateKey, recipeId);
+      assignRecipeToDay(recipeId, dateKey);
     };
   });
   document.querySelectorAll("[data-open-recipe]").forEach(btn => {
@@ -2050,6 +2131,7 @@ function attachHandlers() {
       }, 700);
     };
   });
+  if (IN_MAC_APP) attachMacHandlers();
 }
 
 // ---------- Name picker / onboarding ----------
@@ -2093,13 +2175,314 @@ document.querySelectorAll("nav.tabs button").forEach(btn => {
   btn.onclick = () => selectView(btn.dataset.view);
 });
 
+
+// ---------- Mac app: Recipes and Vote as a list + detail ----------
+// Inside the Mac app the Recipes and Vote tabs become a macOS-style list
+// with the selected recipe beside it. The app's native sidebar picks what
+// the list shows (macScope), its toolbar sorts it, and right-clicking a
+// row asks the app for a native menu. Phones and browsers never get here.
+const macScope = { recipes: "all", vote: "all" };
+const macSelected = { recipes: null, vote: null };
+let macFocusList = false;
+const MAC_STATUS_LABEL = { active: "Cooked & rated", candidate: "New find", unproven: "From AnyList" };
+const MAC_SYMBOLS = {
+  chicken: "bird", beef: "fork.knife", pork: "fork.knife", seafood: "fish", vegetarian: "leaf",
+  quick: "hare", "slow-cooker": "timer", "one-pan": "frying.pan", grill: "flame", pasta: "fork.knife",
+  soup: "mug", salad: "leaf", casserole: "square.stack", "stir-fry": "frying.pan", tacos: "fork.knife", pizza: "circle.circle",
+  hot: "thermometer.high", cold: "snowflake",
+};
+
+function macIsRemoved(entry) {
+  return entry.status === "candidate" && !!overrides[recipeIdFromFile(entry.file)]?.removed;
+}
+function macVotesFor(id) { return (votes[CURRENT_WEEK] || {})[id] || []; }
+
+function macRecipeEntries(scope, q) {
+  const [kind, val] = scope.split(":");
+  return recipesIndex.filter(entry => {
+    const recipe = recipeDetails[entry.file];
+    if (!recipe) return false;
+    const id = recipeIdFromFile(entry.file);
+    if (kind === "removed") { if (!macIsRemoved(entry)) return false; }
+    else if (macIsRemoved(entry)) return false;
+    // Partial recipes (a sauce, marinade, dip...) only show up when searched for.
+    if (!q && entry.partial && kind !== "upnext") return false;
+    if (kind === "upnext" && !queue[id]) return false;
+    if (kind === "status" && entry.status !== val) return false;
+    if (kind === "category" && entry.category !== val) return false;
+    if (kind === "tag" && !(entry.tags || []).includes(val)) return false;
+    if (kind === "temp" && entry.temp !== val) return false;
+    return !q || recipeSearchText(entry, recipe).includes(q);
+  });
+}
+
+// Same pool as the Vote tab: cooked-and-rated recipes plus untested AnyList ones, no partials.
+function macVoteEntries(scope) {
+  const [kind, val] = scope.split(":");
+  return recipesIndex.filter(r => {
+    if (!(r.status === "active" || r.status === "unproven") || r.partial) return false;
+    if (!CATEGORY_LABELS[r.category] || !recipeDetails[r.file]) return false;
+    const list = macVotesFor(recipeIdFromFile(r.file));
+    if (kind === "mine") return list.includes(currentUser);
+    if (kind === "voted") return list.length > 0;
+    if (kind === "category") return r.category === val;
+    return true;
+  });
+}
+
+function macSidebar() {
+  const item = (id, title, symbol, count) => ({ id, title, symbol, count });
+  if (activeView === "recipes") {
+    const n = scope => macRecipeEntries(scope, "").length;
+    const library = [
+      item("all", "All Recipes", "book", n("all")),
+      item("upnext", "Up Next", "list.bullet", n("upnext")),
+      item("status:active", "Cooked & Rated", "star", n("status:active")),
+      item("status:candidate", "New Finds", "sparkles", n("status:candidate")),
+      item("status:unproven", "From AnyList", "tray", n("status:unproven")),
+    ];
+    const removed = n("removed");
+    if (removed || macScope.recipes === "removed") library.push(item("removed", "Removed", "xmark.bin", removed));
+    return [
+      { title: "Library", items: library },
+      { title: "Categories", items: CATEGORY_FILTERS.map(f => item("category:" + f.value, f.label, MAC_SYMBOLS[f.value], n("category:" + f.value))) },
+      { title: "Style", items: TAG_FILTERS.concat(TEMP_FILTERS.map(f => ({ value: f.value, label: f.label === "Hot" ? "Served Hot" : "Served Cold", temp: true })))
+          .map(f => { const id = (f.temp ? "temp:" : "tag:") + f.value; return item(id, f.label, MAC_SYMBOLS[f.value], n(id)); }) },
+    ];
+  }
+  if (activeView === "vote") {
+    const n = scope => macVoteEntries(scope).length;
+    return [
+      { title: "This Week", items: [
+        item("all", "All Recipes", "checklist", n("all")),
+        item("mine", "My Votes", "checkmark.circle", n("mine")),
+        item("voted", "Has Votes", "hand.thumbsup", n("voted")),
+      ] },
+      { title: "Categories", items: Object.keys(CATEGORY_LABELS).map(k => item("category:" + k, CATEGORY_LABELS[k], MAC_SYMBOLS[k], n("category:" + k))) },
+    ];
+  }
+  return [];
+}
+
+function macRowHtml(entry, kind) {
+  const id = recipeIdFromFile(entry.file);
+  const recipe = recipeDetails[entry.file];
+  const mins = iso8601ToMinutes(recipe.totalTime);
+  const avg = avgStars(id);
+  const statusNote = kind === "vote" ? (entry.status === "unproven" ? "Untested" : "")
+    : (entry.status !== "active" ? MAC_STATUS_LABEL[entry.status] : "");
+  const sub = [mins ? `${mins} min` : "", avg ? `★ ${avg.toFixed(1)}` : "Not rated", statusNote].filter(Boolean).join(" · ");
+  const selected = macSelected[kind] === entry.file;
+  let lead = "", trail = "";
+  if (kind === "vote") {
+    const list = macVotesFor(id);
+    const mine = list.includes(currentUser);
+    lead = `<input type="checkbox" class="mac-check" tabindex="-1" data-vote-check="${id}" ${mine ? "checked" : ""} aria-label="Vote for ${escapeHtml(recipe.name)}">`;
+    trail = `<span class="mac-row-trail mac-count" aria-label="${list.length} vote${list.length === 1 ? "" : "s"}">${list.length || ""}</span>`;
+  } else if (queue[id]) {
+    trail = `<span class="mac-row-trail">Up Next</span>`;
+  }
+  return `<div class="mac-row${selected ? " selected" : ""}" id="mac-row-${id}" role="option" aria-selected="${selected}" data-mac-row="${escapeHtml(entry.file)}">
+    ${lead}<div class="mac-row-text"><div class="mac-row-title">${escapeHtml(recipe.name)}</div><div class="mac-row-sub">${escapeHtml(sub)}</div></div>${trail}
+  </div>`;
+}
+
+function macDetailHtml(entry, kind) {
+  if (!entry) return `<div class="mac-detail"><div class="mac-empty">No Selection</div></div>`;
+  const id = recipeIdFromFile(entry.file);
+  const recipe = recipeDetails[entry.file];
+  const mins = iso8601ToMinutes(recipe.totalTime);
+  const yieldText = Array.isArray(recipe.recipeYield) ? recipe.recipeYield[0] : recipe.recipeYield;
+  const avg = avgStars(id);
+  const meta = [mins ? `${mins} min` : "", yieldText ? String(yieldText) : "", CATEGORY_LABELS[entry.category] || "",
+    MAC_STATUS_LABEL[entry.status] || "", avg ? `★ ${avg.toFixed(1)} average` : ""].filter(Boolean);
+  let actions = "";
+  if (kind === "vote") {
+    const list = macVotesFor(id);
+    const mine = list.includes(currentUser);
+    actions += `<button type="button" class="mac-btn${mine ? "" : " primary"}" data-vote="${id}" aria-pressed="${mine}">${mine ? "Remove My Vote" : "Vote for This"}</button>`;
+    actions += `<span class="mac-vote-note">${list.length ? `${list.length} vote${list.length === 1 ? "" : "s"} this week: ${escapeHtml(list.join(", "))}` : "No votes yet this week"}</span>`;
+  }
+  actions += `<button type="button" class="mac-btn" data-queue="${id}">${queue[id] ? "Remove from Up Next" : "Add to Up Next"}</button>`;
+  if (currentUser === MENU_OWNER) actions += dayAssignSelectHtml(id).replace('class="filter-select"', 'class="mac-popup" aria-label="Assign to a day"');
+  if (entry.status === "candidate") {
+    actions += macIsRemoved(entry)
+      ? `<button type="button" class="mac-btn" data-restore="${id}">Restore New Find</button>`
+      : `<button type="button" class="mac-btn" data-remove="${id}">Remove New Find</button>`;
+  }
+  const ingredients = recipe.recipeIngredient || [];
+  return `<div class="mac-detail" data-file="${escapeHtml(entry.file)}" aria-label="${escapeHtml(recipe.name)}">
+    <div class="mac-detail-inner">
+      <h1>${escapeHtml(recipe.name)}</h1>
+      ${meta.length ? `<div class="mac-meta">${escapeHtml(meta.join(" · "))}</div>` : ""}
+      <div class="mac-actions">${actions}</div>
+      ${recipe.description ? `<p class="mac-desc">${escapeHtml(recipe.description)}</p>` : ""}
+      <h2>Ratings</h2>
+      ${ratingWidgetHtml(id, recipe)}
+      ${ingredients.length ? `<h2>Ingredients</h2><ul class="rd-ingredients">${ingredients.map(i => `<li>${escapeHtml(i)}</li>`).join("")}</ul>` : ""}
+      ${recipeStepsHtml(recipe.recipeInstructions)}
+      <a class="mac-link" href="${escapeHtml(entry.file)}">Open Full Recipe Page</a>
+    </div>
+  </div>`;
+}
+
+function macSplitHtml(kind) {
+  const q = searchQuery.trim().toLowerCase();
+  let ordered = [], listHtml = "";
+  if (kind === "recipes") {
+    ordered = sortRecipeEntries(macRecipeEntries(macScope.recipes, q));
+    listHtml = ordered.map(e => macRowHtml(e, kind)).join("");
+  } else {
+    // Grouped by category; most votes first, then cooked-and-rated before untested, then A to Z.
+    const entries = macVoteEntries(macScope.vote);
+    const name = e => recipeDetails[e.file]?.name || "";
+    Object.keys(CATEGORY_LABELS).forEach(cat => {
+      const group = entries.filter(e => e.category === cat).sort((a, b) =>
+        macVotesFor(recipeIdFromFile(b.file)).length - macVotesFor(recipeIdFromFile(a.file)).length
+        || (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1)
+        || name(a).localeCompare(name(b)));
+      if (!group.length) return;
+      ordered.push(...group);
+      listHtml += `<div role="group" aria-labelledby="mac-head-${cat}"><div class="mac-section-head" id="mac-head-${cat}">${escapeHtml(CATEGORY_LABELS[cat])}</div>${group.map(e => macRowHtml(e, kind)).join("")}</div>`;
+    });
+  }
+  if (!ordered.some(e => e.file === macSelected[kind])) {
+    macSelected[kind] = ordered[0]?.file || null;
+    if (ordered.length) listHtml = listHtml.replace('aria-selected="false" data-mac-row="' + escapeHtml(ordered[0].file) + '"', 'aria-selected="true" data-mac-row="' + escapeHtml(ordered[0].file) + '"')
+      .replace(`class="mac-row" id="mac-row-${recipeIdFromFile(ordered[0].file)}"`, `class="mac-row selected" id="mac-row-${recipeIdFromFile(ordered[0].file)}"`);
+  }
+  const selectedEntry = ordered.find(e => e.file === macSelected[kind]) || null;
+  const label = kind === "vote" ? "Recipes to vote on" : "Recipes";
+  if (!ordered.length) listHtml = `<div class="mac-list-empty">${q ? `No recipes match “${escapeHtml(searchQuery)}”.` : "No recipes here."}</div>`;
+  return `<div class="mac-split" data-mac-kind="${kind}">
+    <div class="mac-list" role="listbox" tabindex="0" aria-label="${label}"${selectedEntry ? ` aria-activedescendant="mac-row-${recipeIdFromFile(selectedEntry.file)}"` : ""}>${listHtml}</div>
+    ${macDetailHtml(selectedEntry, kind)}
+  </div>`;
+}
+
+function macSelect(kind, file) {
+  if (!file || macSelected[kind] === file) return;
+  macSelected[kind] = file;
+  macFocusList = true;
+  render();
+}
+
+function macRowMenuItems(entry, kind) {
+  const id = recipeIdFromFile(entry.file);
+  const nameOf = rid => { const e = recipesIndex.find(r => recipeIdFromFile(r.file) === rid); return e ? recipeDetails[e.file]?.name || "" : ""; };
+  const items = [];
+  if (kind === "vote") {
+    const mine = macVotesFor(id).includes(currentUser);
+    items.push({ title: mine ? "Remove My Vote" : "Vote for This", action: "vote", symbol: mine ? "xmark.circle" : "checkmark.circle" });
+  }
+  items.push({ title: queue[id] ? "Remove from Up Next" : "Add to Up Next", action: "queue", symbol: queue[id] ? "minus.circle" : "plus.circle" });
+  if (currentUser === MENU_OWNER) {
+    items.push({ title: "Assign to Day", symbol: "calendar", submenu: upcomingWeekKeys().map(key => {
+      const existing = menu[key]?.recipeId || null;
+      const note = existing === id ? " (already set)" : existing ? ` (replaces ${nameOf(existing)})` : "";
+      return { title: friendlyDateLabel(key) + note, action: "assign", arg: key, enabled: existing !== id };
+    }) });
+  }
+  if (entry.status === "candidate") {
+    items.push(macIsRemoved(entry) ? { title: "Restore New Find", action: "restore", symbol: "arrow.uturn.backward" }
+                                   : { title: "Remove New Find", action: "remove", symbol: "trash" });
+  }
+  items.push({ separator: true }, { title: "Open Full Recipe Page", action: "page", arg: entry.file, symbol: "doc.text" });
+  return items;
+}
+
+function attachMacHandlers() {
+  const split = document.querySelector(".mac-split");
+  if (!split) return;
+  const kind = split.dataset.macKind;
+  const list = split.querySelector(".mac-list");
+  const entryFor = file => recipesIndex.find(r => r.file === file);
+  list.querySelectorAll("[data-mac-row]").forEach(row => {
+    row.onclick = (e) => { if (!e.target.closest("input, button, select, a")) macSelect(kind, row.dataset.macRow); };
+    row.oncontextmenu = (e) => {
+      e.preventDefault();
+      const entry = entryFor(row.dataset.macRow);
+      const handler = window.webkit?.messageHandlers?.familyDinners;
+      if (!entry || !handler) return;
+      macSelect(kind, row.dataset.macRow);
+      handler.postMessage({ type: "menu", id: recipeIdFromFile(entry.file), items: macRowMenuItems(entry, kind) });
+    };
+  });
+  list.querySelectorAll("[data-vote-check]").forEach(cb => {
+    cb.onclick = (e) => e.stopPropagation();
+    cb.onchange = () => toggleVote(cb.dataset.voteCheck);
+  });
+  list.onkeydown = (e) => {
+    const files = Array.from(list.querySelectorAll("[data-mac-row]")).map(r => r.dataset.macRow);
+    if (!files.length) return;
+    let i = files.indexOf(macSelected[kind]);
+    if (e.key === "ArrowDown") i = Math.min(files.length - 1, i + 1);
+    else if (e.key === "ArrowUp") i = Math.max(0, i - 1);
+    else if (e.key === "Home") i = 0;
+    else if (e.key === "End") i = files.length - 1;
+    else if (e.key === " " && kind === "vote" && macSelected[kind]) {
+      e.preventDefault();
+      toggleVote(recipeIdFromFile(macSelected[kind]));
+      return;
+    } else return;
+    e.preventDefault();
+    macSelect(kind, files[i]);
+  };
+}
+
+function macCaptureState(main) {
+  const list = main.querySelector(".mac-list");
+  const detail = main.querySelector(".mac-detail");
+  const ae = document.activeElement;
+  return {
+    view: main.dataset.macView || "",
+    listTop: list ? list.scrollTop : 0,
+    detailTop: detail ? detail.scrollTop : 0,
+    detailFile: detail?.dataset.file || null,
+    listFocused: !!list && ae === list,
+    note: ae && ae.matches && ae.matches("textarea.comment")
+      ? { id: ae.dataset.recipe, start: ae.selectionStart, end: ae.selectionEnd, value: ae.value } : null,
+  };
+}
+
+function macRestoreState(main, s) {
+  const list = main.querySelector(".mac-list");
+  if (!list) return;
+  const detail = main.querySelector(".mac-detail");
+  if (s.view === activeView) {
+    list.scrollTop = s.listTop;
+    if (detail && detail.dataset.file && detail.dataset.file === s.detailFile) detail.scrollTop = s.detailTop;
+  }
+  if (s.listFocused || macFocusList) {
+    macFocusList = false;
+    list.focus({ preventScroll: true });
+    const sel = list.querySelector(".mac-row.selected");
+    if (sel) sel.scrollIntoView({ block: "nearest" });
+  }
+  if (s.note) {
+    // A live update re-drew the page mid-note: keep typing where you were.
+    const ta = main.querySelector(`textarea.comment[data-recipe="${CSS.escape(s.note.id)}"]`);
+    if (ta) {
+      if (ta.value !== s.note.value) ta.value = s.note.value;
+      ta.focus({ preventScroll: true });
+      ta.setSelectionRange(s.note.start, s.note.end);
+    }
+  }
+}
+
 // ---------- McElroy Family Dinners Mac app bridge ----------
 // Only does anything inside the Mac app, which shows the tabs, recipe
 // search and Switch Person as native controls and calls these functions.
 function notifyMacApp() {
   const handler = window.webkit?.messageHandlers?.familyDinners;
   if (!handler) return;
-  try { handler.postMessage({ view: activeView, user: currentUser, search: searchQuery }); } catch (e) {}
+  const split = currentUser && (activeView === "recipes" || activeView === "vote");
+  try {
+    handler.postMessage({
+      view: activeView, user: currentUser, search: searchQuery,
+      sidebar: split ? macSidebar() : [], scope: split ? macScope[activeView] : null, sort: activeSortBy,
+    });
+  } catch (e) {}
 }
 window.FamilyDinnersApp = {
   setView: (view) => { if (currentUser) selectView(view); },
@@ -2111,6 +2494,21 @@ window.FamilyDinnersApp = {
   },
   switchUser,
   refreshState: notifyMacApp,
+  setScope: (scope) => {
+    if (!currentUser || !(activeView in macScope)) return;
+    macScope[activeView] = scope || "all";
+    render();
+  },
+  setSort: (sort) => { activeSortBy = sort || "rating"; if (currentUser) render(); },
+  menuAction: ({ action, arg, id }) => {
+    if (!currentUser) return;
+    if (action === "vote") toggleVote(id);
+    else if (action === "queue") toggleQueue(id);
+    else if (action === "assign") assignRecipeToDay(id, arg);
+    else if (action === "remove") setRemoved(id, true);
+    else if (action === "restore") setRemoved(id, false);
+    else if (action === "page") location.href = arg;
+  },
 };
 
 // ---------- Boot ----------

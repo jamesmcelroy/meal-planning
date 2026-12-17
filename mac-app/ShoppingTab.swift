@@ -91,7 +91,7 @@ struct ShoppingState {
 final class ShoppingViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSMenuDelegate {
     struct Choice { let recipe: ShoppingRecipe; let detail: String; let section: String; let defaultOn: Bool }
     enum Side { case header(String), recipe(Int) }
-    enum Section: Int { case toBuy, staples, removed }
+    enum Section: Int { case toBuy, staples }
     enum Row { case header(Section, Int), item(ShoppingItem) }
 
     let outbox = RemindersOutbox()
@@ -281,10 +281,11 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
 
     func isOn(_ c: Choice) -> Bool { !c.recipe.ingredients.isEmpty && (state.picks[c.recipe.file] ?? c.defaultOn) }
 
-    func section(of item: ShoppingItem) -> Section {
-        if state.removed.contains(item.key) { return .removed }
-        if item.isStaple && !state.staplesOn.contains(item.key) { return .staples }
-        return .toBuy
+    func section(of item: ShoppingItem) -> Section { item.isStaple ? .staples : .toBuy }
+
+    /// Everything is ticked to buy except pantry staples; untick what you already have.
+    func isIncluded(_ item: ShoppingItem) -> Bool {
+        item.isStaple ? state.staplesOn.contains(item.key) : !state.removed.contains(item.key)
     }
 
     func rebuildItems() {
@@ -297,7 +298,7 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         state.titles = state.titles.filter { keys.contains($0.key) }
         state.save()
         rows = []
-        for s in [Section.toBuy, .staples, .removed] {
+        for s in [Section.toBuy, .staples] {
             let group = items.filter { section(of: $0) == s }
             if group.isEmpty && s != .toBuy { continue }
             rows.append(.header(s, group.count))
@@ -315,7 +316,7 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         updateSendButton()
     }
 
-    var sendable: [ShoppingItem] { items.filter { section(of: $0) == .toBuy } }
+    var sendable: [ShoppingItem] { items.filter(isIncluded) }
 
     func refreshLists() {
         lists = outbox.lists()
@@ -407,38 +408,31 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         }
         switch rows[row] {
         case .header(let s, let n):
-            let title = s == .toBuy ? "To Buy" : s == .staples ? "Pantry Staples · not sent" : "Removed · not sent"
-            return headerCell(s == .toBuy ? title : "\(title) (\(n))")
+            if s == .toBuy {
+                let ticked = items.filter { !$0.isStaple && isIncluded($0) }.count
+                return headerCell("To Buy · \(ticked) of \(n) checked")
+            }
+            return headerCell("Pantry Staples & Spices · unchecked unless you need them")
         case .item(let item):
-            let s = section(of: item)
+            let on = isIncluded(item)
             let cell = NSTableCellView()
+            let box = NSButton(checkboxWithTitle: "", target: self, action: #selector(itemToggled(_:)))
+            box.state = on ? .on : .off
+            box.identifier = .init(item.key)
+            box.setAccessibilityLabel(item.title)
             let name = NSTextField(string: item.title)
-            name.isEditable = s == .toBuy; name.isSelectable = s == .toBuy
+            name.isEditable = true; name.isSelectable = true
             name.isBordered = false; name.drawsBackground = false
             name.lineBreakMode = .byTruncatingTail
             name.cell?.usesSingleLineMode = true
             name.delegate = self
             name.identifier = .init(item.key)
-            name.textColor = s == .toBuy ? .labelColor : .secondaryLabelColor
+            name.textColor = on ? .labelColor : .secondaryLabelColor
             let sub = NSTextField(labelWithString: item.detail)
             sub.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             sub.textColor = .secondaryLabelColor
             sub.lineBreakMode = .byTruncatingTail
-            let icon = NSImageView(image: NSImage(systemSymbolName: s == .toBuy ? "cart" : s == .staples ? "takeoutbag.and.cup.and.straw" : "minus.circle",
-                                                  accessibilityDescription: nil) ?? NSImage())
-            icon.contentTintColor = .secondaryLabelColor
-            let v = twoLine(cell, lead: icon, name: name, sub: sub, room: s == .toBuy ? 8 : 100)
-            if s != .toBuy {
-                let put = NSButton(title: "Add to List", target: self, action: #selector(putBackClicked(_:)))
-                put.bezelStyle = .inline
-                put.controlSize = .small
-                put.identifier = .init(item.key)
-                put.translatesAutoresizingMaskIntoConstraints = false
-                cell.addSubview(put)
-                NSLayoutConstraint.activate([put.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
-                                             put.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
-            }
-            return v
+            return twoLine(cell, lead: box, name: name, sub: sub)
         }
     }
 
@@ -492,29 +486,35 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         }
     }
 
-    /// Delete key, and Edit › Delete.
+    /// Space checks or unchecks the selected items; Delete unchecks them.
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 51 || event.keyCode == 117 { removeSelected(); return }
+        let sel = selectedItems
+        if event.keyCode == 49, !sel.isEmpty { setIncluded(sel.map(\.key), !sel.allSatisfy(isIncluded)); return }
+        if event.keyCode == 51 || event.keyCode == 117 { setIncluded(sel.map(\.key), false); return }
         super.keyDown(with: event)
     }
-    @objc func delete(_ sender: Any?) { removeSelected() }
 
-    func removeSelected() { setRemoved(selectedItems.filter { section(of: $0) == .toBuy }.map(\.key), true) }
+    @objc func itemToggled(_ box: NSButton) {
+        guard let k = box.identifier?.rawValue else { return }
+        setIncluded([k], box.state == .on)
+    }
 
-    func setRemoved(_ keys: [String], _ on: Bool, staples: Bool = false) {
+    func setIncluded(_ keys: [String], _ on: Bool) {
         guard !keys.isEmpty else { return }
         let before = state
         for k in keys {
-            if on { state.removed.insert(k); state.staplesOn.remove(k) }
-            else {
-                state.removed.remove(k)
-                if items.first(where: { $0.key == k })?.isStaple == true { state.staplesOn.insert(k) }
+            if items.first(where: { $0.key == k })?.isStaple == true {
+                if on { state.staplesOn.insert(k) } else { state.staplesOn.remove(k) }
+            } else {
+                if on { state.removed.remove(k) } else { state.removed.insert(k) }
             }
         }
         state.save()
         view.window?.undoManager?.registerUndo(withTarget: self) { vc in vc.restore(before) }
-        view.window?.undoManager?.setActionName(on ? "Remove" : "Add to List")
+        view.window?.undoManager?.setActionName(on ? "Check" : "Uncheck")
+        let selection = itemTable.selectedRowIndexes
         rebuildItems()
+        itemTable.selectRowIndexes(selection, byExtendingSelection: false)
     }
     func restore(_ s: ShoppingState) {
         let now = state
@@ -522,12 +522,9 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         view.window?.undoManager?.registerUndo(withTarget: self) { vc in vc.restore(now) }
     }
 
-    @objc func putBackClicked(_ b: NSButton) { if let k = b.identifier?.rawValue { setRemoved([k], false) } }
-
     @objc func itemDoubleClicked() {
         let r = itemTable.clickedRow
         guard rows.indices.contains(r), case .item(let it) = rows[r] else { return }
-        if section(of: it) != .toBuy { setRemoved([it.key], false); return }
         if let cell = itemTable.view(atColumn: 0, row: r, makeIfNecessary: false),
            let field = cell.subviews.compactMap({ $0 as? NSTextField }).first(where: { $0.isEditable }) {
             view.window?.makeFirstResponder(field)
@@ -563,33 +560,34 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         let r = itemTable.clickedRow
         guard rows.indices.contains(r), case .item(let clicked) = rows[r] else { return }
         let targets = itemTable.selectedRowIndexes.contains(r) ? selectedItems : [clicked]
-        let toBuy = targets.filter { section(of: $0) == .toBuy }, others = targets.filter { section(of: $0) != .toBuy }
-        if !toBuy.isEmpty {
-            let m = NSMenuItem(title: toBuy.count == 1 ? "Remove" : "Remove \(toBuy.count) Items", action: #selector(menuRemove(_:)), keyEquivalent: "")
-            m.target = self; m.representedObject = toBuy.map(\.key)
-            m.image = NSImage(systemSymbolName: "minus.circle", accessibilityDescription: nil)
+        let checked = targets.filter(isIncluded), unchecked = targets.filter { !isIncluded($0) }
+        if !checked.isEmpty {
+            let m = NSMenuItem(title: checked.count == 1 ? "Already Have" : "Already Have These \(checked.count)", action: #selector(menuUncheck(_:)), keyEquivalent: "")
+            m.target = self; m.representedObject = checked.map(\.key)
+            m.image = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: nil)
             menu.addItem(m)
-            if toBuy.count == 1 {
-                let e = NSMenuItem(title: "Change Wording", action: #selector(menuEdit(_:)), keyEquivalent: "")
-                e.target = self; e.representedObject = r
-                e.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)
-                menu.addItem(e)
-                if toBuy[0].customTitle != nil {
-                    let o = NSMenuItem(title: "Use Original Wording", action: #selector(menuOriginal(_:)), keyEquivalent: "")
-                    o.target = self; o.representedObject = toBuy[0].key
-                    menu.addItem(o)
-                }
+        }
+        if !unchecked.isEmpty {
+            let m = NSMenuItem(title: unchecked.count == 1 ? "Need to Buy" : "Need to Buy These \(unchecked.count)", action: #selector(menuCheck(_:)), keyEquivalent: "")
+            m.target = self; m.representedObject = unchecked.map(\.key)
+            m.image = NSImage(systemSymbolName: "cart.badge.plus", accessibilityDescription: nil)
+            menu.addItem(m)
+        }
+        if targets.count == 1 {
+            menu.addItem(.separator())
+            let e = NSMenuItem(title: "Change Wording", action: #selector(menuEdit(_:)), keyEquivalent: "")
+            e.target = self; e.representedObject = r
+            e.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)
+            menu.addItem(e)
+            if targets[0].customTitle != nil {
+                let o = NSMenuItem(title: "Use Original Wording", action: #selector(menuOriginal(_:)), keyEquivalent: "")
+                o.target = self; o.representedObject = targets[0].key
+                menu.addItem(o)
             }
         }
-        if !others.isEmpty {
-            let m = NSMenuItem(title: others.count == 1 ? "Add to List" : "Add \(others.count) Items to List", action: #selector(menuPutBack(_:)), keyEquivalent: "")
-            m.target = self; m.representedObject = others.map(\.key)
-            m.image = NSImage(systemSymbolName: "plus.circle", accessibilityDescription: nil)
-            menu.addItem(m)
-        }
     }
-    @objc func menuRemove(_ s: NSMenuItem) { setRemoved(s.representedObject as? [String] ?? [], true) }
-    @objc func menuPutBack(_ s: NSMenuItem) { setRemoved(s.representedObject as? [String] ?? [], false) }
+    @objc func menuUncheck(_ s: NSMenuItem) { setIncluded(s.representedObject as? [String] ?? [], false) }
+    @objc func menuCheck(_ s: NSMenuItem) { setIncluded(s.representedObject as? [String] ?? [], true) }
     @objc func menuEdit(_ s: NSMenuItem) {
         guard let r = s.representedObject as? Int,
               let cell = itemTable.view(atColumn: 0, row: r, makeIfNecessary: false),

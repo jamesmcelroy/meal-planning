@@ -165,7 +165,7 @@ enum ShoppingList {
     }
 
     static func cleanWords(_ text: String) -> String {
-        var lower = " " + text.lowercased() + " "
+        var lower = " " + text.lowercased().replacingOccurrences(of: "vinnegar", with: "vinegar") + " "
         for phrase in dropPhrases { lower = lower.replacingOccurrences(of: " " + phrase + " ", with: " ") }
         var words = lower.split(separator: " ").map(String.init)
         // Prep words at the start ("finely chopped fresh parsley" -> "parsley")
@@ -192,11 +192,36 @@ enum ShoppingList {
         return w
     }
 
+    /// Pantry staples: salt, pepper, cooking oil and water; spices, dried herbs
+    /// and seasonings; vinegars and extracts; and baking basics.
     static func isStaple(_ name: String) -> Bool {
         let words = name.replacingOccurrences(of: "-", with: " ").split(separator: " ").map(String.init)
-        guard words.contains(where: { ["salt", "pepper", "oil", "water", "spray", "ice"].contains($0) }) else { return false }
-        return words.allSatisfy { stapleWords.contains($0) }
+        if words.contains(where: { ["salt", "pepper", "oil", "water", "spray", "ice"].contains($0) }),
+           words.allSatisfy({ stapleWords.contains($0) }) { return true }
+        if words.contains(where: { ["garlic", "rice", "potato", "sprig", "sprigs", "juice"].contains($0) }) && !words.contains(where: { ["powder", "salt", "vinegar"].contains($0) }) { return false }
+        if words.contains(where: { ["vinegar", "vinnegar", "extract", "seasoning", "worcestershire", "spice", "spices", "powder", "bouillon"].contains($0) }) { return true }
+        if words.contains("flakes"), words.contains(where: { ["pepper", "chili", "chile", "parsley"].contains($0) }) { return true }
+        if words.first == "dried" { return true }
+        if words.first == "ground", words.count > 1, !groundMeats.contains(where: { words.dropFirst().contains($0) }) { return true }
+        let key = matchKey(name)
+        if pantryNames.contains(key) || pantryNames.contains(name) { return true }
+        // "cumin seeds", "whole cloves", "smoked paprika"
+        return words.contains(where: { spiceWords.contains(singular($0)) }) && words.count <= 3
+            && !words.contains(where: { ["fresh", "chicken", "beef", "pork", "sauce", "paste"].contains($0) })
     }
+    static let groundMeats: Set<String> = ["beef", "pork", "turkey", "chicken", "lamb", "veal", "sausage", "bison", "meat"]
+    static let spiceWords: Set<String> = [
+        "cumin", "paprika", "cayenne", "oregano", "thyme", "cinnamon", "nutmeg", "turmeric", "coriander", "allspice",
+        "cardamom", "fenugreek", "caraway", "saffron", "sumac", "masala", "mace", "anise", "fennel", "peppercorn",
+        "marjoram", "tarragon", "savory", "za'atar", "msg",
+    ]
+    static let pantryNames: Set<String> = [
+        "bay leaf", "bay leave", "bay leaves", "red pepper flake", "crushed red pepper", "italian seasoning",
+        "sugar", "granulated sugar", "white sugar", "brown sugar", "light brown sugar", "dark brown sugar", "powdered sugar",
+        "flour", "baking soda", "baking powder", "cornstarch", "corn starch", "vanilla", "vanilla extract",
+        "sesame seed", "white sesame seed", "toasted sesame seed", "celery seed", "mustard seed", "cumin seed", "fennel seed",
+        "dill weed", "dry mustard", "soy sauce", "low sodium soy sauce", "low-sodium soy sauce", "fish sauce", "hot sauce", "worcestershire sauce", "seasoned salt", "garlic salt", "celery salt", "onion salt", "lemon pepper",
+    ]
 
     // MARK: Showing amounts
 

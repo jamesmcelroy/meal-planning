@@ -1260,7 +1260,7 @@ function renderVoteView() {
     return vb - va;
   };
 
-  let html = `<div class="banner-info">Vote for the dinners you want this week. Tap the circle to add or remove your vote — everyone's votes update live. Don't love the options in a category? Tap "Show 5 more" to pull in recipes nobody's tried yet.</div>`;
+  let html = "";
 
   const orderedKeys = Object.keys(CATEGORY_LABELS);
   let anyShown = false;
@@ -1428,7 +1428,7 @@ function renderRecipesView() {
   // "Up next" list and Add are for everyone; "Assign to a day" stays
   // James-only (MENU_OWNER), so only he sets what's cooking. New weekly
   // finds are Status > "New finds", and can be removed/restored as before.
-  let html = `<div class="banner-info">Every recipe the family has. Search, filter, rate what you've cooked, and tap Add to put something on the shared "Up next" list. New weekly finds are under Status › New finds.</div>`;
+  let html = "";
   html += `<input type="text" class="search-box" id="recipeSearch" placeholder="Search by name, ingredient, or type..." value="${escapeHtml(searchQuery)}">`;
   html += `<div class="filter-bar">`;
   html += sortSelectHtml();

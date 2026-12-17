@@ -451,8 +451,8 @@ final class CalendarFeed {
 
     var status: EKAuthorizationStatus { EKEventStore.authorizationStatus(for: .event) }
     var hasAccess: Bool {
-        if #available(macOS 14.0, *) { return status == .fullAccess || status == .authorized }
-        return status == .authorized
+        if #available(macOS 14.0, *) { return status == .fullAccess }
+        return status.rawValue == 3 // .authorized before macOS 14
     }
     var wasRefused: Bool { status == .denied || status == .restricted }
 
@@ -564,12 +564,6 @@ final class CalendarSettingsController: NSWindowController {
         return t
     }
 
-    static func dot(_ color: NSColor?) -> NSImage {
-        NSImage(size: NSSize(width: 10, height: 10), flipped: false) { r in
-            (color ?? .systemGray).setFill(); NSBezierPath(ovalIn: r.insetBy(dx: 0.5, dy: 0.5)).fill(); return true
-        }
-    }
-
     func reload() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         stack.addArrangedSubview(label("Show events on Meal Plan", bold: true))
@@ -597,7 +591,10 @@ final class CalendarSettingsController: NSWindowController {
             for c in g.calendars {
                 let b = NSButton(checkboxWithTitle: c.title, target: self, action: #selector(toggled(_:)))
                 b.state = chosen.contains(c.calendarIdentifier) ? .on : .off
-                b.image = Self.dot(c.color); b.imagePosition = .imageLeading
+                // The calendar's color as a dot before its name (an image would replace the checkbox).
+                let t = NSMutableAttributedString(string: "● ", attributes: [.foregroundColor: c.color ?? NSColor.systemGray, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)])
+                t.append(NSAttributedString(string: c.title, attributes: [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]))
+                b.attributedTitle = t
                 b.identifier = NSUserInterfaceItemIdentifier(c.calendarIdentifier)
                 b.setAccessibilityLabel("Show \(c.title) on Meal Plan")
                 stack.addArrangedSubview(b)

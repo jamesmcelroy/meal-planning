@@ -282,8 +282,19 @@
   /* ---------- Vote view ---------- */
   .vote-card{display:flex;align-items:center;gap:14px}
   .vote-card .info{flex:1}
-  .vote-card[data-open-recipe]{cursor:pointer}
-  .vote-card[data-open-recipe]:focus-visible{outline:2px solid var(--accent-blue-aa);outline-offset:2px}
+  /* Two actions, two targets: the name opens the recipe, the vote column votes. */
+  .card-title-link{all:unset;cursor:pointer;color:inherit;font:inherit;border-radius:4px}
+  .card-title-link .chev{margin-left:6px;color:var(--label-tertiary);font-weight:400}
+  .card-title-link:hover{text-decoration:underline;text-underline-offset:3px}
+  .card-title-link:hover .chev{color:var(--label-secondary)}
+  .card-title-link:focus-visible{outline:2px solid var(--accent-blue-aa);outline-offset:2px}
+  .vote-card .vote-count{align-self:stretch;justify-content:center;padding-left:14px;border-left:0.5px solid var(--separator)}
+  .vote-btn:focus-visible{outline:2px solid var(--accent-blue-aa);outline-offset:2px}
+  .recipe-dialog .rd-votebar{display:flex;align-items:center;gap:12px;padding:12px 20px;border-top:0.5px solid var(--separator)}
+  .recipe-dialog .rd-vote{height:40px;padding:0 18px;border-radius:9999px;background:var(--fill-quaternary);color:var(--accent-blue);font-size:15px;font-weight:600}
+  .recipe-dialog .rd-vote.voted{background:var(--accent-blue);color:#ffffff}
+  .recipe-dialog .rd-vote-count{font-size:13px;color:var(--label-secondary)}
+  .recipe-dialog h2:focus{outline:none}
 
   /* ---------- Recipe view (modal from the Vote tab) ---------- */
   .recipe-dialog{
@@ -292,7 +303,7 @@
     display:none;flex-direction:column;overflow:hidden;
   }
   .recipe-dialog[open]{display:flex}
-  .recipe-dialog::backdrop{background:rgba(0,0,0,0.45)}
+  .recipe-dialog::backdrop{background:rgba(0,0,0,0.7)}
   .recipe-dialog .rd-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 20px 12px;border-bottom:0.5px solid var(--separator)}
   .recipe-dialog h2{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.26px}
   .recipe-dialog .rd-close{flex:none;width:32px;height:32px;border-radius:9999px;background:var(--fill-quaternary);color:var(--label-secondary);font-size:14px}
@@ -565,7 +576,7 @@
   }
 
   @media (min-width: 900px) and (hover: hover){
-    .card.queue-card:hover, .card.vote-card:hover{background:color-mix(in srgb, var(--surface-tertiary) 94%, var(--label))}
+    .card.queue-card:hover{background:color-mix(in srgb, var(--surface-tertiary) 94%, var(--label))}
   }
 </style>
 </head>
@@ -1253,14 +1264,14 @@ function voteCardHtml(entry, weekVotes, untested) {
   const mins = iso8601ToMinutes(recipe.totalTime);
   const ratingLabel = untested ? "Not yet tried" : (avgStars(id) ? "★ " + avgStars(id).toFixed(1) : "Not yet rated");
   return `
-    <div class="card vote-card" data-open-recipe="${escapeHtml(entry.file)}" role="button" tabindex="0" aria-label="View ${escapeHtml(recipe.name)}">
+    <div class="card vote-card">
       <div class="info">
-        <h3>${escapeHtml(recipe.name)}</h3>
+        <h3><button type="button" class="card-title-link" data-open-recipe="${escapeHtml(entry.file)}" aria-haspopup="dialog" aria-label="${escapeHtml(recipe.name)}, view recipe">${escapeHtml(recipe.name)}<span class="chev" aria-hidden="true">›</span></button></h3>
         <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${ratingLabel}</span></div>
       </div>
       <div class="vote-count">
-        <button class="vote-btn ${iVoted ? "voted" : ""}" data-vote="${id}">${iVoted ? "✓" : "+"}</button>
-        <span class="num">${count}</span>
+        <button class="vote-btn ${iVoted ? "voted" : ""}" data-vote="${id}" aria-pressed="${iVoted}" aria-label="Vote for ${escapeHtml(recipe.name)}, ${count} vote${count === 1 ? "" : "s"}">${iVoted ? "✓" : "+"}</button>
+        <span class="num" aria-hidden="true">${count}</span>
       </div>
     </div>`;
 }
@@ -1285,7 +1296,23 @@ function recipeStepsHtml(instructions) {
   ).join("")}</ol>`;
 }
 
-function openRecipe(file) {
+let recipeDialogOpener = null; // file of the recipe whose name opened the dialog, to return focus
+
+function recipeVoteBarHtml(id) {
+  const list = (votes[CURRENT_WEEK] || {})[id] || [];
+  const iVoted = list.includes(currentUser);
+  const n = list.length;
+  return `<button type="button" class="rd-vote${iVoted ? " voted" : ""}" data-dialog-vote="${id}" aria-pressed="${iVoted}">${iVoted ? "✓ Voted" : "+ Vote for this"}</button>
+    <span class="rd-vote-count">${n} vote${n === 1 ? "" : "s"} this week</span>`;
+}
+
+function refreshRecipeDialogVote() {
+  // Live vote updates re-render the page; keep the dialog's vote bar in step.
+  const bar = document.querySelector("#recipeDialog[open] .rd-votebar");
+  if (bar) bar.innerHTML = recipeVoteBarHtml(bar.dataset.recipeId);
+}
+
+function openRecipe(file, { withVote = false } = {}) {
   const recipe = recipeDetails[file];
   const dialog = document.getElementById("recipeDialog");
   if (!recipe || !dialog) return;
@@ -1297,7 +1324,7 @@ function openRecipe(file) {
   const ingredients = recipe.recipeIngredient || [];
   dialog.innerHTML = `
     <div class="rd-head">
-      <h2 id="recipeDialogTitle">${escapeHtml(recipe.name)}</h2>
+      <h2 id="recipeDialogTitle" tabindex="-1">${escapeHtml(recipe.name)}</h2>
       <button type="button" class="rd-close" data-close-recipe aria-label="Close">✕</button>
     </div>
     <div class="rd-body">
@@ -1306,11 +1333,25 @@ function openRecipe(file) {
       ${ingredients.length ? `<h3>Ingredients</h3><ul class="rd-ingredients">${ingredients.map(i => `<li>${escapeHtml(i)}</li>`).join("")}</ul>` : ""}
       ${recipeStepsHtml(recipe.recipeInstructions)}
       <a class="rd-full" href="${escapeHtml(file)}">Open the full recipe page</a>
-    </div>`;
+    </div>
+    ${withVote ? `<div class="rd-votebar" data-recipe-id="${id}">${recipeVoteBarHtml(id)}</div>` : ""}`;
   dialog.querySelector("[data-close-recipe]").onclick = () => dialog.close();
+  const voteBar = dialog.querySelector(".rd-votebar");
+  if (voteBar) voteBar.onclick = async (e) => {
+    const btn = e.target.closest("[data-dialog-vote]");
+    if (!btn) return;
+    await toggleVote(btn.dataset.dialogVote);
+    refreshRecipeDialogVote();
+  };
+  recipeDialogOpener = file;
+  dialog.onclose = () => {
+    // Put focus back on the recipe name that opened it (the page may have re-rendered).
+    const back = recipeDialogOpener && Array.from(document.querySelectorAll("[data-open-recipe]")).find(b => b.dataset.openRecipe === recipeDialogOpener);
+    if (back) back.focus();
+  };
   if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = 0;
   dialog.querySelector(".rd-body").scrollTop = 0;
+  dialog.querySelector("#recipeDialogTitle").focus();
 }
 
 document.addEventListener("click", (e) => {
@@ -1725,6 +1766,7 @@ function render() {
   main.innerHTML = html;
   attachHandlers();
   enhanceSelects(main, openMenu);
+  refreshRecipeDialogVote();
   notifyMacApp();
 }
 
@@ -1878,16 +1920,8 @@ function attachHandlers() {
       setTonightRecipe(dateKey, recipeId);
     };
   });
-  document.querySelectorAll("[data-open-recipe]").forEach(card => {
-    card.onclick = (e) => {
-      if (e.target.closest("button, a, select, .ds-dd")) return; // the vote button keeps its own job
-      openRecipe(card.dataset.openRecipe);
-    };
-    card.onkeydown = (e) => {
-      if (e.target !== card || (e.key !== "Enter" && e.key !== " ")) return;
-      e.preventDefault();
-      openRecipe(card.dataset.openRecipe);
-    };
+  document.querySelectorAll("[data-open-recipe]").forEach(btn => {
+    btn.onclick = () => openRecipe(btn.dataset.openRecipe, { withVote: !!btn.closest(".vote-card") });
   });
   document.querySelectorAll("[data-vote]").forEach(btn => {
     btn.onclick = () => toggleVote(btn.dataset.vote);

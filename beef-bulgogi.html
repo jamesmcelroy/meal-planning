@@ -19,8 +19,41 @@
     "@type": "Person",
     "name": "James"
   },
-  "recipeIngredient": ["1 1/2 lb ribeye steak, thinly sliced", "1/4 cup soy sauce", "3 tablespoons brown sugar", "1 1/2 tablespoons vegetable oil, plus more for cooking", "1 1/2 teaspoons toasted sesame oil", "2 cloves garlic, chopped", "1 small shallot, chopped", "1 tablespoon chopped fresh ginger", "Pinch of crushed red pepper flakes", "Sliced scallions and sesame seeds, for garnish"],
-  "recipeInstructions": [{"@type": "HowToStep", "text": "Blend the soy sauce, brown sugar, oil, sesame oil, garlic, shallot, ginger, and red pepper flakes into a smooth marinade."}, {"@type": "HowToStep", "text": "Toss the sliced beef with the marinade, cover, and refrigerate at least 1 hour (or overnight for more flavor)."}, {"@type": "HowToStep", "text": "Heat a little oil in a large skillet or cast-iron pan over medium-high heat."}, {"@type": "HowToStep", "text": "Cook the beef in batches in a single layer, about 2-3 minutes per side, until browned and just cooked through. Keep warm between batches."}, {"@type": "HowToStep", "text": "Garnish with scallions and sesame seeds, and serve with rice."}]
+  "recipeIngredient": [
+    "1 1/2 lb ribeye steak, thinly sliced",
+    "1/4 cup soy sauce",
+    "3 tablespoons brown sugar",
+    "1 1/2 tablespoons vegetable oil, plus more for cooking",
+    "1 1/2 teaspoons toasted sesame oil",
+    "2 cloves garlic, chopped",
+    "1 small shallot, chopped",
+    "1 tablespoon chopped fresh ginger",
+    "Pinch of crushed red pepper flakes",
+    "Sliced scallions and sesame seeds, for garnish"
+  ],
+  "recipeInstructions": [
+    {
+      "@type": "HowToStep",
+      "text": "Blend the soy sauce, brown sugar, oil, sesame oil, garlic, shallot, ginger, and red pepper flakes into a smooth marinade."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Toss the sliced beef with the marinade, cover, and refrigerate at least 1 hour (or overnight for more flavor)."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Heat a little oil in a large skillet or cast-iron pan over medium-high heat."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Cook the beef in batches in a single layer, about 2-3 minutes per side, until browned and just cooked through. Keep warm between batches."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Garnish with scallions and sesame seeds, and serve with rice."
+    }
+  ],
+  "image": "https://www.onceuponachef.com/images/2022/07/bulgogi-1200x1569.jpg"
 }
 </script>
 <style>
@@ -45,6 +78,12 @@
   ol.steps li{counter-increment:s;padding:16px 0 16px 52px;border-bottom:1px solid #f0ead8;font-size:16px;line-height:1.7;position:relative}
   ol.steps li::before{content:counter(s);position:absolute;left:0;top:16px;width:32px;height:32px;background:#2c2416;color:#faf8f4;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Playfair Display',serif;font-size:14px}
   .note{background:#f5f0e4;border-left:3px solid #e8c96b;padding:16px 20px;font-size:15px;line-height:1.7;color:#5c5040;font-style:italic;border-radius:0 4px 4px 0}
+  /* dish photo */
+  .dish-photo{max-width:720px;margin:24px auto 0;padding:0 24px}
+  .dish-photo img{display:block;width:100%;max-height:440px;object-fit:cover;border-radius:10px;background:#efe9dd}
+  .dish-photo.scan img{object-fit:contain;max-height:360px}
+  .dish-photo figcaption{font-size:13px;color:#8a7d66;margin-top:6px;text-align:right}
+  .dish-photo figcaption a{color:inherit}
 </style>
 </head>
 <body>
@@ -58,6 +97,7 @@
     <span><strong>15 min + 10 min</strong>Prep + cook</span>
   </div>
 </header>
+<figure class="dish-photo"><img src="https://www.onceuponachef.com/images/2022/07/bulgogi-1200x1569.jpg" alt="Beef Bulgogi" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"><figcaption><a href="https://www.onceuponachef.com/recipes/beef-bulgogi.html">Photo: Once Upon a Chef</a></figcaption></figure>
 <main>
   <section>
     <h2>Ingredients</h2>

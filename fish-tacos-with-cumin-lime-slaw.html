@@ -19,8 +19,46 @@
     "@type": "Person",
     "name": "James"
   },
-  "recipeIngredient": ["1/4 cup mayonnaise", "1 tablespoon lime juice", "1/2 teaspoon ground cumin", "Pinch of cayenne pepper", "1/2 teaspoon sugar", "Half a 16 oz bag coleslaw mix", "2 green onions, sliced", "8 small corn tortillas", "2 teaspoons chili powder", "1/2 teaspoon ground cumin", "1/4 teaspoon garlic powder", "1 lb cod (or tilapia or mahi mahi) fillets, cut into pieces", "1 tablespoon cooking oil", "1 avocado, sliced", "1 jalapeno, sliced"],
-  "recipeInstructions": [{"@type": "HowToStep", "text": "Whisk the mayonnaise, lime juice, cumin, cayenne, salt, and sugar, then toss with the coleslaw mix and green onions. Refrigerate while you cook the fish."}, {"@type": "HowToStep", "text": "Toast the tortillas in a dry skillet until lightly browned, then keep warm."}, {"@type": "HowToStep", "text": "Mix the chili powder, cumin, garlic powder, and salt, and season the fish pieces on both sides."}, {"@type": "HowToStep", "text": "Cook the fish in the oil over medium heat, in batches if needed, until opaque and flaky, a few minutes per side."}, {"@type": "HowToStep", "text": "Build the tacos with fish, slaw, avocado, and jalapeno."}]
+  "recipeIngredient": [
+    "1/4 cup mayonnaise",
+    "1 tablespoon lime juice",
+    "1/2 teaspoon ground cumin",
+    "Pinch of cayenne pepper",
+    "1/2 teaspoon sugar",
+    "Half a 16 oz bag coleslaw mix",
+    "2 green onions, sliced",
+    "8 small corn tortillas",
+    "2 teaspoons chili powder",
+    "1/2 teaspoon ground cumin",
+    "1/4 teaspoon garlic powder",
+    "1 lb cod (or tilapia or mahi mahi) fillets, cut into pieces",
+    "1 tablespoon cooking oil",
+    "1 avocado, sliced",
+    "1 jalapeno, sliced"
+  ],
+  "recipeInstructions": [
+    {
+      "@type": "HowToStep",
+      "text": "Whisk the mayonnaise, lime juice, cumin, cayenne, salt, and sugar, then toss with the coleslaw mix and green onions. Refrigerate while you cook the fish."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Toast the tortillas in a dry skillet until lightly browned, then keep warm."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Mix the chili powder, cumin, garlic powder, and salt, and season the fish pieces on both sides."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Cook the fish in the oil over medium heat, in batches if needed, until opaque and flaky, a few minutes per side."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Build the tacos with fish, slaw, avocado, and jalapeno."
+    }
+  ],
+  "image": "https://www.budgetbytes.com/wp-content/uploads/2015/03/Fish-Tacos-platter.jpg"
 }
 </script>
 <style>
@@ -45,6 +83,12 @@
   ol.steps li{counter-increment:s;padding:16px 0 16px 52px;border-bottom:1px solid #f0ead8;font-size:16px;line-height:1.7;position:relative}
   ol.steps li::before{content:counter(s);position:absolute;left:0;top:16px;width:32px;height:32px;background:#2c2416;color:#faf8f4;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Playfair Display',serif;font-size:14px}
   .note{background:#f5f0e4;border-left:3px solid #e8c96b;padding:16px 20px;font-size:15px;line-height:1.7;color:#5c5040;font-style:italic;border-radius:0 4px 4px 0}
+  /* dish photo */
+  .dish-photo{max-width:720px;margin:24px auto 0;padding:0 24px}
+  .dish-photo img{display:block;width:100%;max-height:440px;object-fit:cover;border-radius:10px;background:#efe9dd}
+  .dish-photo.scan img{object-fit:contain;max-height:360px}
+  .dish-photo figcaption{font-size:13px;color:#8a7d66;margin-top:6px;text-align:right}
+  .dish-photo figcaption a{color:inherit}
 </style>
 </head>
 <body>
@@ -58,6 +102,7 @@
     <span><strong>10 min + 20 min</strong>Prep + cook</span>
   </div>
 </header>
+<figure class="dish-photo"><img src="https://www.budgetbytes.com/wp-content/uploads/2015/03/Fish-Tacos-platter.jpg" alt="Fish Tacos with Cumin Lime Slaw" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"><figcaption><a href="https://www.budgetbytes.com/fish-tacos-with-cumin-lime-slaw/">Photo: Budget Bytes</a></figcaption></figure>
 <main>
   <section>
     <h2>Ingredients</h2>

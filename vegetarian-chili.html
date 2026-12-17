@@ -19,8 +19,50 @@
     "@type": "Person",
     "name": "James"
   },
-  "recipeIngredient": ["2 tablespoons olive oil", "1 onion, diced", "3 cloves garlic, minced", "1 green bell pepper, diced", "1 tablespoon chili powder", "2 teaspoons ground cumin", "Pinch of cayenne pepper", "1/2 teaspoon garlic powder", "1/2 teaspoon onion powder", "Salt and black pepper", "6 oz tomato paste", "1 (28 oz) can diced tomatoes", "1 (4 oz) can fire-roasted green chiles", "2 tablespoons molasses", "1 cup water", "1 (15 oz) can black beans, drained and rinsed", "1 (15 oz) can kidney beans, drained and rinsed", "1 (15 oz) can pinto beans, drained and rinsed", "1 (15 oz) can corn, drained"],
-  "recipeInstructions": [{"@type": "HowToStep", "text": "Toast the chili powder, cumin, cayenne, garlic powder, and onion powder in a large pot over medium-low heat for a couple of minutes until fragrant."}, {"@type": "HowToStep", "text": "Add the olive oil, onion, garlic, bell pepper, and a pinch of salt, and cook until softened."}, {"@type": "HowToStep", "text": "Stir in the tomato paste, diced tomatoes, green chiles, molasses, and water, and simmer about 5 minutes."}, {"@type": "HowToStep", "text": "Add the beans and corn, cover, and simmer 20-25 minutes, stirring occasionally."}, {"@type": "HowToStep", "text": "Taste and adjust the seasoning before serving."}]
+  "recipeIngredient": [
+    "2 tablespoons olive oil",
+    "1 onion, diced",
+    "3 cloves garlic, minced",
+    "1 green bell pepper, diced",
+    "1 tablespoon chili powder",
+    "2 teaspoons ground cumin",
+    "Pinch of cayenne pepper",
+    "1/2 teaspoon garlic powder",
+    "1/2 teaspoon onion powder",
+    "Salt and black pepper",
+    "6 oz tomato paste",
+    "1 (28 oz) can diced tomatoes",
+    "1 (4 oz) can fire-roasted green chiles",
+    "2 tablespoons molasses",
+    "1 cup water",
+    "1 (15 oz) can black beans, drained and rinsed",
+    "1 (15 oz) can kidney beans, drained and rinsed",
+    "1 (15 oz) can pinto beans, drained and rinsed",
+    "1 (15 oz) can corn, drained"
+  ],
+  "recipeInstructions": [
+    {
+      "@type": "HowToStep",
+      "text": "Toast the chili powder, cumin, cayenne, garlic powder, and onion powder in a large pot over medium-low heat for a couple of minutes until fragrant."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Add the olive oil, onion, garlic, bell pepper, and a pinch of salt, and cook until softened."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Stir in the tomato paste, diced tomatoes, green chiles, molasses, and water, and simmer about 5 minutes."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Add the beans and corn, cover, and simmer 20-25 minutes, stirring occasionally."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Taste and adjust the seasoning before serving."
+    }
+  ],
+  "image": "https://www.budgetbytes.com/wp-content/uploads/2025/10/Front-in-Bowl-With-Spoon-Vegetarian-Chili.jpg"
 }
 </script>
 <style>
@@ -45,6 +87,12 @@
   ol.steps li{counter-increment:s;padding:16px 0 16px 52px;border-bottom:1px solid #f0ead8;font-size:16px;line-height:1.7;position:relative}
   ol.steps li::before{content:counter(s);position:absolute;left:0;top:16px;width:32px;height:32px;background:#2c2416;color:#faf8f4;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Playfair Display',serif;font-size:14px}
   .note{background:#f5f0e4;border-left:3px solid #e8c96b;padding:16px 20px;font-size:15px;line-height:1.7;color:#5c5040;font-style:italic;border-radius:0 4px 4px 0}
+  /* dish photo */
+  .dish-photo{max-width:720px;margin:24px auto 0;padding:0 24px}
+  .dish-photo img{display:block;width:100%;max-height:440px;object-fit:cover;border-radius:10px;background:#efe9dd}
+  .dish-photo.scan img{object-fit:contain;max-height:360px}
+  .dish-photo figcaption{font-size:13px;color:#8a7d66;margin-top:6px;text-align:right}
+  .dish-photo figcaption a{color:inherit}
 </style>
 </head>
 <body>
@@ -58,6 +106,7 @@
     <span><strong>10 min + 30 min</strong>Prep + cook</span>
   </div>
 </header>
+<figure class="dish-photo"><img src="https://www.budgetbytes.com/wp-content/uploads/2025/10/Front-in-Bowl-With-Spoon-Vegetarian-Chili.jpg" alt="Vegetarian Chili" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"><figcaption><a href="https://www.budgetbytes.com/vegetarian-chili/">Photo: Budget Bytes</a></figcaption></figure>
 <main>
   <section>
     <h2>Ingredients</h2>

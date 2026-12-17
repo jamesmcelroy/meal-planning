@@ -19,8 +19,44 @@
     "@type": "Person",
     "name": "James"
   },
-  "recipeIngredient": ["1 1/2 lb boneless, skinless chicken breasts, cut into 1 1/2-inch cubes", "3 tablespoons olive oil", "2 cloves garlic, minced", "1 teaspoon dried oregano", "1 teaspoon honey", "1 teaspoon lemon zest", "Salt and black pepper", "1 cup plain Greek yogurt", "1/2 cucumber, grated and squeezed dry", "1 clove garlic, minced (for tzatziki)", "1 tablespoon olive oil (for tzatziki)", "1 tablespoon chopped fresh dill or mint", "Lemon wedges and warm pita, for serving"],
-  "recipeInstructions": [{"@type": "HowToStep", "text": "Whisk the olive oil, garlic, oregano, honey, lemon zest, salt, and pepper in a bowl. Add the chicken, toss to coat, cover, and refrigerate at least 4 hours or overnight."}, {"@type": "HowToStep", "text": "If using wooden skewers, soak them in water for 30 minutes. Thread the marinated chicken onto the skewers."}, {"@type": "HowToStep", "text": "Grill over medium-high heat, turning occasionally, about 5-7 minutes total, until the chicken is cooked through and lightly charred."}, {"@type": "HowToStep", "text": "While the chicken cooks, stir together the yogurt, cucumber, garlic, olive oil, dill, and a pinch of salt for the tzatziki."}, {"@type": "HowToStep", "text": "Serve the skewers with warm pita, lemon wedges, and the tzatziki on the side."}]
+  "recipeIngredient": [
+    "1 1/2 lb boneless, skinless chicken breasts, cut into 1 1/2-inch cubes",
+    "3 tablespoons olive oil",
+    "2 cloves garlic, minced",
+    "1 teaspoon dried oregano",
+    "1 teaspoon honey",
+    "1 teaspoon lemon zest",
+    "Salt and black pepper",
+    "1 cup plain Greek yogurt",
+    "1/2 cucumber, grated and squeezed dry",
+    "1 clove garlic, minced (for tzatziki)",
+    "1 tablespoon olive oil (for tzatziki)",
+    "1 tablespoon chopped fresh dill or mint",
+    "Lemon wedges and warm pita, for serving"
+  ],
+  "recipeInstructions": [
+    {
+      "@type": "HowToStep",
+      "text": "Whisk the olive oil, garlic, oregano, honey, lemon zest, salt, and pepper in a bowl. Add the chicken, toss to coat, cover, and refrigerate at least 4 hours or overnight."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "If using wooden skewers, soak them in water for 30 minutes. Thread the marinated chicken onto the skewers."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Grill over medium-high heat, turning occasionally, about 5-7 minutes total, until the chicken is cooked through and lightly charred."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "While the chicken cooks, stir together the yogurt, cucumber, garlic, olive oil, dill, and a pinch of salt for the tzatziki."
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Serve the skewers with warm pita, lemon wedges, and the tzatziki on the side."
+    }
+  ],
+  "image": "https://www.onceuponachef.com/images/2023/03/souvlaki-1200x1600.jpg"
 }
 </script>
 <style>
@@ -45,6 +81,12 @@
   ol.steps li{counter-increment:s;padding:16px 0 16px 52px;border-bottom:1px solid #f0ead8;font-size:16px;line-height:1.7;position:relative}
   ol.steps li::before{content:counter(s);position:absolute;left:0;top:16px;width:32px;height:32px;background:#2c2416;color:#faf8f4;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Playfair Display',serif;font-size:14px}
   .note{background:#f5f0e4;border-left:3px solid #e8c96b;padding:16px 20px;font-size:15px;line-height:1.7;color:#5c5040;font-style:italic;border-radius:0 4px 4px 0}
+  /* dish photo */
+  .dish-photo{max-width:720px;margin:24px auto 0;padding:0 24px}
+  .dish-photo img{display:block;width:100%;max-height:440px;object-fit:cover;border-radius:10px;background:#efe9dd}
+  .dish-photo.scan img{object-fit:contain;max-height:360px}
+  .dish-photo figcaption{font-size:13px;color:#8a7d66;margin-top:6px;text-align:right}
+  .dish-photo figcaption a{color:inherit}
 </style>
 </head>
 <body>
@@ -58,6 +100,7 @@
     <span><strong>15 min + 10 min</strong>Prep + cook</span>
   </div>
 </header>
+<figure class="dish-photo"><img src="https://www.onceuponachef.com/images/2023/03/souvlaki-1200x1600.jpg" alt="Chicken Souvlaki Skewers" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"><figcaption><a href="https://www.onceuponachef.com/recipes/souvlaki.html">Photo: Once Upon a Chef</a></figcaption></figure>
 <main>
   <section>
     <h2>Ingredients</h2>

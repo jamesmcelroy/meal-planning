@@ -392,6 +392,20 @@ window.HOUSEHOLD = (function(){
 
   /* ---------- Vote view ---------- */
   .vote-card{display:flex;align-items:center;gap:14px}
+  /* Dish photos: the recipe site's own photo (loaded from that site, credited) or the family card scan */
+  .dish-photo{position:relative;margin:-16px -16px 12px;border-radius:14px 14px 0 0;overflow:hidden;background:var(--surface-secondary,#eee)}
+  .dish-photo img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+  .dish-photo.scan img{object-position:top}
+  .dish-photo .credit{position:absolute;right:8px;bottom:6px;font-size:11px;line-height:16px;padding:1px 7px;border-radius:9px;background:rgba(0,0,0,.55);color:#fff;text-decoration:none}
+  a.credit:hover{text-decoration:underline}
+  .tonight-card .dish-photo{margin:-16px -16px 14px}
+  .plan-tonight .tonight-card .dish-photo{margin:-28px -28px 16px}
+  .vote-thumb{flex:0 0 auto;width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--surface-secondary,#eee)}
+  .recipe-dialog .rd-photo{margin:0 0 14px}
+  .recipe-dialog .rd-photo img{display:block;width:100%;max-height:300px;object-fit:cover;border-radius:12px}
+  .recipe-dialog .rd-photo.scan img{object-fit:contain;background:var(--surface-secondary,#eee)}
+  .recipe-dialog .rd-photo figcaption{font-size:12px;color:var(--label-secondary);text-align:right;margin-top:4px}
+  .recipe-dialog .rd-photo figcaption a{color:inherit}
   .vote-card .info{flex:1}
   /* Two actions, two targets: the name opens the recipe, the vote column votes. */
   .card-title-link{all:unset;cursor:pointer;color:inherit;font:inherit;border-radius:4px}
@@ -1063,6 +1077,35 @@ function addMealButtonHtml(dateKey) {
   return `<button type="button" class="link-btn" data-add-meal="${dateKey}" aria-label="Add a dinner for ${escapeHtml(friendlyDateLabel(dateKey))}">Add meal…</button>`;
 }
 
+// ---------- Dish photos ----------
+// recipes.json gives some recipes a "photo": the recipe site's own photo, shown
+// from that site (never copied here) with a credit link, or the family card scan.
+function photoFor(file) {
+  const entry = recipesIndex.find(e => e.file === file);
+  const p = entry && entry.photo;
+  return p && typeof p.src === "string" && (/^https:\/\//i.test(p.src) || /^scans\//.test(p.src)) ? p : null;
+}
+const PHOTO_IMG_ATTRS = `loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('[data-photo]').remove()"`;
+function cardPhotoHtml(file) {
+  const p = photoFor(file);
+  if (!p) return "";
+  const credit = p.link && isSafeUrl(p.link)
+    ? `<a class="credit" href="${escapeHtml(p.link)}" target="_blank" rel="noopener">${escapeHtml(p.credit || "")}</a>`
+    : `<span class="credit">${escapeHtml(p.credit || "")}</span>`;
+  return `<div class="dish-photo${p.scan ? " scan" : ""}" data-photo><img src="${escapeHtml(p.src)}" alt="" ${PHOTO_IMG_ATTRS}>${p.credit ? credit : ""}</div>`;
+}
+function thumbPhotoHtml(file) {
+  const p = photoFor(file);
+  return p ? `<img class="vote-thumb" data-photo src="${escapeHtml(p.src)}" alt="" ${PHOTO_IMG_ATTRS}>` : "";
+}
+function dialogPhotoHtml(file) {
+  const p = photoFor(file);
+  if (!p) return "";
+  const cap = p.link && isSafeUrl(p.link)
+    ? `<a href="${escapeHtml(p.link)}" target="_blank" rel="noopener">${escapeHtml(p.credit || "")}</a>` : escapeHtml(p.credit || "");
+  return `<figure class="rd-photo${p.scan ? " scan" : ""}" data-photo><img src="${escapeHtml(p.src)}" alt="" ${PHOTO_IMG_ATTRS}><figcaption>${cap}</figcaption></figure>`;
+}
+
 function recipeIdFromFile(file) {
   return file.replace(/\.html$/, "");
 }
@@ -1527,6 +1570,7 @@ function renderTonightView() {
     const mins = iso8601ToMinutes(todaysRecipe.totalTime);
     html += `
       <div class="card tonight-card">
+        ${cardPhotoHtml(todaysEntry.file)}
         <div class="label">Tonight</div>
         <h2>${escapeHtml(todaysRecipe.name)}</h2>
         ${todaysRecipe.description ? `<p class="desc">${escapeHtml(todaysRecipe.description)}</p>` : ""}
@@ -1637,6 +1681,7 @@ function voteCardHtml(entry, weekVotes, untested) {
   const ratingLabel = untested ? "Not yet tried" : (avgStars(id) ? "★ " + avgStars(id).toFixed(1) : "Not yet rated");
   return `
     <div class="card vote-card">
+      ${thumbPhotoHtml(entry.file)}
       <div class="info">
         <h3><button type="button" class="card-title-link" data-open-recipe="${escapeHtml(entry.file)}" aria-haspopup="dialog" aria-label="${escapeHtml(recipe.name)}, view recipe">${escapeHtml(recipe.name)}<span class="chev" aria-hidden="true">›</span></button></h3>
         <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${ratingLabel}</span>${otherAvgLabel(id) ? `<span class="vote-other">${escapeHtml(otherAvgLabel(id))}</span>` : ""}${otherCount ? `<span class="vote-other">${escapeHtml(HOUSEHOLD.other.title)}: ${otherCount} ${otherCount === 1 ? "vote" : "votes"}</span>` : ""}</div>
@@ -1714,6 +1759,7 @@ function openRecipe(file, { withVote = false } = {}) {
       <button type="button" class="rd-close" data-close-recipe aria-label="Close">✕</button>
     </div>
     <div class="rd-body">
+      ${dialogPhotoHtml(file)}
       ${meta.length ? `<div class="rd-meta">${meta.map(m => `<span>${m}</span>`).join("")}</div>` : ""}
       ${recipe.description ? `<p class="rd-desc">${escapeHtml(recipe.description)}</p>` : ""}
       ${ingredients.length ? `<h3>Ingredients</h3><ul class="rd-ingredients">${ingredients.map(i => `<li>${escapeHtml(i)}</li>`).join("")}</ul>` : ""}
@@ -2097,6 +2143,7 @@ function renderRecipesView() {
     const inQueue = !!queue[id];
     return `
       <div class="card recipe-card">
+        ${cardPhotoHtml(entry.file)}
         <h3>${escapeHtml(recipe.name)}${originChipHtml(entry)}</h3>
         <p class="desc">${escapeHtml(recipe.description || "")}</p>
         <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}${recipe.recipeYield ? `<span>${escapeHtml(String(recipe.recipeYield))}</span>` : ""}</div>

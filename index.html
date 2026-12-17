@@ -14,32 +14,42 @@
 <meta name="theme-color" content="#f2f2f7">
 <script>
 // Which household this page serves. index.html is the McElroy family app.
-// gmp.html is built by GitHub Pages (Jekyll) from this same file and marks
-// <html data-household="gmp"> for GMP (Gage Meal Planner). Each household has
-// its own Firebase sign-in account and keeps its ratings, votes, menu, Up next
-// list and removed recipes under its own path in the same Firestore database
-// (the family's at the top level, GMP's under households/gmp). Both share the
-// recipes: the files in this repo plus the ones added in either app
-// (sharedRecipes). Each app also shows the other household's votes. Never put two opening curly braces
+// gmp.html and bmp.html are built by GitHub Pages (Jekyll) from this same file
+// and mark <html data-household="..."> for GMP (Gage Meal Planner) and BMP
+// (Bryce Meal Planner). Each household has its own Firebase sign-in account
+// and keeps its ratings, votes, menu, Up next list and removed recipes under
+// its own path in the same Firestore database (the family's at the top level,
+// the others under households/<id>). All of them share the recipes: the files
+// in this repo plus the ones added in any app (sharedRecipes). Each app also
+// shows the other households' votes, ratings and notes (read-only).
+// To add a household: add it here, copy gmp.html, add a manifest and icons,
+// and add it to firestore.rules (households() and menuSetters()). Never put two opening curly braces
 // in a row, or an opening brace followed by a percent sign, anywhere in this
 // file: Jekyll reads it as a template when it builds gmp.html.
 window.HOUSEHOLD = (function(){
   var all = {
     family: {
       id: "family", title: "Family Dinners", gateText: "Enter the family password to continue.",
-      members: ["James", "Roisin", "Colbie", "Bryce", "Gage"], menuOwner: "James",
+      members: ["James", "Roisin", "Colbie", "Bryce", "Gage"], menuOwners: ["James"],
       email: "family@family-dinners-d940f.firebaseapp.com", dbPath: [],
-      storagePrefix: "familyDinners.", other: "gmp"
+      storagePrefix: "familyDinners."
     },
     gmp: {
       id: "gmp", title: "GMP", gateText: "Gage Meal Planner. Enter the GMP password to continue.",
-      members: ["Gage", "Wald", "Meghan"], menuOwner: "Gage",
+      members: ["Gage", "Wald", "Meghan"], menuOwners: ["Gage"],
       email: "gmp@family-dinners-d940f.firebaseapp.com", dbPath: ["households", "gmp"],
-      storagePrefix: "gmp.", other: "family"
+      storagePrefix: "gmp."
+    },
+    bmp: {
+      id: "bmp", title: "BMP", gateText: "Bryce Meal Planner. Enter the BMP password to continue.",
+      members: ["Bryce", "Sydney"], menuOwners: ["Bryce", "Sydney"],
+      email: "bmp@family-dinners-d940f.firebaseapp.com", dbPath: ["households", "bmp"],
+      storagePrefix: "bmp."
     }
   };
   var h = all[document.documentElement.getAttribute("data-household")] || all.family;
-  h.other = all[h.other];
+  h.others = Object.keys(all).filter(function(k){ return k !== h.id; }).map(function(k){ return all[k]; });
+  h.all = all;
   // The family page keeps the names written in its HTML; other households
   // swap in their own.
   if (h.id !== "family") document.title = h.title;
@@ -953,7 +963,8 @@ window.HOUSEHOLD = (function(){
 <script type="module">
 const HOUSEHOLD = window.HOUSEHOLD;
 const FAMILY_MEMBERS = HOUSEHOLD.members;
-const MENU_OWNER = HOUSEHOLD.menuOwner; // only this person can set what's cooking each night
+const MENU_OWNERS = HOUSEHOLD.menuOwners; // only these people can set what's cooking each night
+function isMenuOwner() { return MENU_OWNERS.indexOf(currentUser) !== -1; }
 const USER_STORAGE = HOUSEHOLD.storagePrefix + "user";
 if (HOUSEHOLD.id !== "family") document.querySelector("header.top h1").textContent = HOUSEHOLD.title;
 
@@ -1031,8 +1042,8 @@ let currentUser = localStorage.getItem(USER_STORAGE) || null;
 let recipesIndex = [];       // recipes.json + recipes added in either app
 let baseRecipesIndex = [];   // from recipes.json
 let sharedRecipes = {};      // id -> recipe added in either app (sharedRecipes collection)
-let otherVotes = {};         // weekKey -> { recipeId: [personNames] } from the other household (read-only)
-let otherRatings = {};       // recipeId -> { personName: {stars, comment} } from the other household (read-only)
+let otherVotes = {};         // householdId -> weekKey -> { recipeId: [personNames] }, the other households' (read-only)
+let otherRatings = {};       // householdId -> recipeId -> { personName: {stars, comment} }, the other households' (read-only)
 let recipeDetails = {};      // file -> parsed recipe object
 let ratings = {};            // recipeId -> { personName: {stars, comment} }
 let votes = {};              // weekKey -> { recipeId: [personNames] }
@@ -1267,9 +1278,7 @@ function rebuildRecipesIndex() {
 }
 
 function householdTitle(id) {
-  if (id === HOUSEHOLD.id) return HOUSEHOLD.title;
-  if (id === HOUSEHOLD.other.id) return HOUSEHOLD.other.title;
-  return "";
+  return HOUSEHOLD.all[id]?.title || "";
 }
 
 function listenToSharedRecipes() {
@@ -1284,31 +1293,50 @@ function listenToSharedRecipes() {
 
 function listenToOtherVotes() {
   if (!db) return;
-  fb.onSnapshot(fb.collection(db, ...HOUSEHOLD.other.dbPath, "votes"), (snap) => {
-    otherVotes = {};
-    snap.forEach(docSnap => { otherVotes[docSnap.id] = docSnap.data(); });
-    render();
-  }, (err) => console.error("other household votes listener error", err));
+  HOUSEHOLD.others.forEach(o => {
+    fb.onSnapshot(fb.collection(db, ...o.dbPath, "votes"), (snap) => {
+      const v = {};
+      snap.forEach(docSnap => { v[docSnap.id] = docSnap.data(); });
+      otherVotes[o.id] = v;
+      render();
+    }, (err) => console.error(`${o.id} votes listener error`, err));
+  });
 }
 
 function listenToOtherRatings() {
   if (!db) return;
-  fb.onSnapshot(fb.collection(db, ...HOUSEHOLD.other.dbPath, "ratings"), (snap) => {
-    otherRatings = {};
-    snap.forEach(docSnap => { otherRatings[docSnap.id] = docSnap.data().people || {}; });
-    render();
-  }, (err) => console.error("other household ratings listener error", err));
+  HOUSEHOLD.others.forEach(o => {
+    fb.onSnapshot(fb.collection(db, ...o.dbPath, "ratings"), (snap) => {
+      const r = {};
+      snap.forEach(docSnap => { r[docSnap.id] = docSnap.data().people || {}; });
+      otherRatings[o.id] = r;
+      render();
+    }, (err) => console.error(`${o.id} ratings listener error`, err));
+  });
 }
 
-// The other household's average, shown next to this one's. "Highest rated"
-// sorting and the rest of the app use only this household's own ratings.
-function otherAvgStars(recipeId) {
-  const vals = Object.values(otherRatings[recipeId] || {}).map(p => p.stars).filter(v => typeof v === "number");
-  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+// The other households' votes this week and star averages, shown next to
+// this one's. "Highest rated" sorting and the rest of the app use only this
+// household's own ratings.
+function otherVoteCounts(recipeId) {
+  return HOUSEHOLD.others
+    .map(o => ({ title: o.title, n: (((otherVotes[o.id] || {})[CURRENT_WEEK] || {})[recipeId] || []).length }))
+    .filter(x => x.n);
+}
+function otherVotesText(recipeId, withWord = false) {
+  return otherVoteCounts(recipeId)
+    .map(x => `${x.title}: ${x.n}${withWord ? (x.n === 1 ? " vote" : " votes") : ""}`).join(" · ");
+}
+function otherRatingEntries(recipeId) {
+  // [name, {stars, comment}, householdTitle] for everyone in the other households
+  return HOUSEHOLD.others.flatMap(o =>
+    Object.entries((otherRatings[o.id] || {})[recipeId] || {}).map(([name, v]) => [name, v, o.title]));
 }
 function otherAvgLabel(recipeId) {
-  const avg = otherAvgStars(recipeId);
-  return avg ? `${HOUSEHOLD.other.title}: ★ ${avg.toFixed(1)}` : "";
+  return HOUSEHOLD.others.map(o => {
+    const vals = Object.values((otherRatings[o.id] || {})[recipeId] || {}).map(p => p.stars).filter(v => typeof v === "number");
+    return vals.length ? `${o.title}: ★ ${(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)}` : "";
+  }).filter(Boolean).join(" · ");
 }
 
 async function addSharedRecipe(data) {
@@ -1337,7 +1365,7 @@ function openAddRecipe() {
       <button type="button" class="rd-close" data-close-recipe aria-label="Close">✕</button>
     </div>
     <form class="rd-body ar-form" id="addRecipeForm" novalidate>
-      <p class="rd-desc">It shows up in both ${escapeHtml(HOUSEHOLD.title)} and ${escapeHtml(HOUSEHOLD.other.title)}.</p>
+      <p class="rd-desc">It shows up in every app: ${escapeHtml([HOUSEHOLD, ...HOUSEHOLD.others].map(h => h.title).join(", "))}.</p>
       <label for="arName">Name</label>
       <input id="arName" name="name" maxlength="120" autocomplete="off">
       <div class="ar-row">
@@ -1490,7 +1518,7 @@ async function toggleVote(recipeId) {
 
 async function setTonightRecipe(dateKey, recipeId) {
   if (!currentUser) return;
-  if (currentUser !== MENU_OWNER) return; // only MENU_OWNER can set what's cooking each night
+  if (!isMenuOwner()) return; // only MENU_OWNERS can set what's cooking each night
   if (!db) { alert("Not connected — the menu can't be saved right now. Check your internet connection."); return; }
   const ref = docRef("menu", dateKey);
   if (!recipeId) {
@@ -1588,21 +1616,20 @@ function ratingWidgetHtml(id, recipe, opts = {}) {
   const chips = FAMILY_MEMBERS.map(name => {
     const s = people[name]?.stars;
     return `<span class="chip">${name}: <strong>${s ? '★'.repeat(s) : '—'}</strong></span>`;
-  }).join("") + Object.entries(otherRatings[id] || {})
+  }).join("") + otherRatingEntries(id)
     .filter(([, v]) => v.stars)
-    .map(([name, v]) => `<span class="chip chip-other">${escapeHtml(name)} (${escapeHtml(HOUSEHOLD.other.title)}): <strong>${'★'.repeat(v.stars)}</strong></span>`)
+    .map(([name, v, from]) => `<span class="chip chip-other">${escapeHtml(name)} (${escapeHtml(from)}): <strong>${'★'.repeat(v.stars)}</strong></span>`)
     .join("");
-  const otherTag = ` (${escapeHtml(HOUSEHOLD.other.title)})`;
   const comments = Object.entries(people)
     .filter(([, v]) => v.comment)
     .map(([name, v]) => `<div class="comment-item"><b>${name}:</b> ${escapeHtml(v.comment)}</div>`)
-    .concat(Object.entries(otherRatings[id] || {})
+    .concat(otherRatingEntries(id)
       .filter(([, v]) => v.comment)
-      .map(([name, v]) => `<div class="comment-item comment-other"><b>${escapeHtml(name)}${otherTag}:</b> ${escapeHtml(v.comment)}</div>`))
+      .map(([name, v, from]) => `<div class="comment-item comment-other"><b>${escapeHtml(name)} (${escapeHtml(from)}):</b> ${escapeHtml(v.comment)}</div>`))
     .join("");
   const expanded = expandedScaleLegends.has(id);
   const noteCount = Object.values(people).filter(v => v.comment).length
-    + Object.values(otherRatings[id] || {}).filter(v => v.comment).length;
+    + otherRatingEntries(id).filter(([, v]) => v.comment).length;
   const notesOpen = !opts.collapsibleNotes || expandedNotes.has(id);
   const notesHtml = notesOpen
     ? `${opts.collapsibleNotes ? `<button class="scale-toggle notes-toggle" data-notes-toggle="${id}">Hide notes</button>` : ""}
@@ -1655,7 +1682,7 @@ function renderTonightView() {
     const label = friendlyDateLabel(key);
     const isToday = key === TODAY_KEY;
 
-    if (currentUser === MENU_OWNER && dayRecipe) {
+    if (isMenuOwner() && dayRecipe) {
       return `
         <div class="week-item">
           <span class="wdate${isToday ? " today" : ""}">${escapeHtml(label)}</span>
@@ -1667,7 +1694,7 @@ function renderTonightView() {
       <div class="week-item">
         <span class="wdate${isToday ? " today" : ""}">${escapeHtml(label)}</span>
         <span class="wname${dayRecipe ? "" : " unset"}">${dayRecipe ? escapeHtml(dayRecipe.name) : "Not set"}</span>
-        ${currentUser === MENU_OWNER && !dayRecipeId ? addMealButtonHtml(key) : ""}
+        ${isMenuOwner() && !dayRecipeId ? addMealButtonHtml(key) : ""}
       </div>`;
   }).join("");
   html += `</div>`;
@@ -1786,7 +1813,7 @@ function voteCardHtml(entry, weekVotes, untested) {
   if (!recipe) return "";
   const count = (weekVotes[id] || []).length;
   const iVoted = (weekVotes[id] || []).includes(currentUser);
-  const otherCount = ((otherVotes[CURRENT_WEEK] || {})[id] || []).length;
+  const otherVotesLine = otherVotesText(id, true);
   const mins = iso8601ToMinutes(recipe.totalTime);
   const ratingLabel = untested ? "Not yet tried" : (avgStars(id) ? "★ " + avgStars(id).toFixed(1) : "Not yet rated");
   return `
@@ -1794,7 +1821,7 @@ function voteCardHtml(entry, weekVotes, untested) {
       ${thumbPhotoHtml(entry.file)}
       <div class="info">
         <h3><button type="button" class="card-title-link" data-open-recipe="${escapeHtml(entry.file)}" aria-haspopup="dialog" aria-label="${escapeHtml(recipe.name)}, view recipe">${escapeHtml(recipe.name)}<span class="chev" aria-hidden="true">›</span></button></h3>
-        <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${ratingLabel}</span>${otherAvgLabel(id) ? `<span class="vote-other">${escapeHtml(otherAvgLabel(id))}</span>` : ""}${otherCount ? `<span class="vote-other">${escapeHtml(HOUSEHOLD.other.title)}: ${otherCount} ${otherCount === 1 ? "vote" : "votes"}</span>` : ""}</div>
+        <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${ratingLabel}</span>${otherAvgLabel(id) ? `<span class="vote-other">${escapeHtml(otherAvgLabel(id))}</span>` : ""}${otherVotesLine ? `<span class="vote-other">${escapeHtml(otherVotesLine)}</span>` : ""}</div>
       </div>
       <div class="vote-count">
         <button class="vote-btn ${iVoted ? "voted" : ""}" data-vote="${id}" aria-pressed="${iVoted}" aria-label="Vote for ${escapeHtml(recipe.name)}, ${count} vote${count === 1 ? "" : "s"}">${iVoted ? "✓" : "+"}</button>
@@ -1835,8 +1862,8 @@ function recipeLinksHtml(file) {
 let recipeDialogOpener = null; // file of the recipe whose name opened the dialog, to return focus
 
 function otherVotesLabel(id) {
-  const n = ((otherVotes[CURRENT_WEEK] || {})[id] || []).length;
-  return n ? ` · ${escapeHtml(HOUSEHOLD.other.title)}: ${n}` : "";
+  const t = otherVotesText(id);
+  return t ? ` · ${escapeHtml(t)}` : "";
 }
 
 function recipeVoteBarHtml(id) {
@@ -2129,7 +2156,7 @@ function filterSelectHtml(options, activeValue, dataAttr, placeholder) {
 }
 
 // Shared between the Home tab (everyone can see/remove) and Choose
-// (James-only browsing). Day-assignment only ever shows for MENU_OWNER,
+// (James-only browsing). Day-assignment only ever shows for MENU_OWNERS,
 // so it appears here automatically on both.
 function upNextSectionHtml() {
   const queuedIds = Object.keys(queue);
@@ -2150,7 +2177,7 @@ function upNextSectionHtml() {
         </div>
         <div class="candidate-actions">
           <button class="queue-btn queued" data-queue="${id}">Remove</button>
-          ${currentUser === MENU_OWNER ? dayAssignSelectHtml(id) : ""}
+          ${isMenuOwner() ? dayAssignSelectHtml(id) : ""}
         </div>
       </div>`;
   }).join("");
@@ -2167,7 +2194,7 @@ function renderRecipesView() {
   // back down to just the proven ones when he wants that shorter list.
   // Choose and New were merged in here (Dec 2026): search, the shared
   // "Up next" list and Add are for everyone; "Assign to a day" stays
-  // James-only (MENU_OWNER), so only he sets what's cooking. New weekly
+  // MENU_OWNERS only, so only they set what's cooking. New weekly
   // finds are Status > "New finds", and can be removed/restored as before.
   let html = "";
   html += `<input type="text" class="search-box" id="recipeSearch" placeholder="Search by name, ingredient, or type..." value="${escapeHtml(searchQuery)}">`;
@@ -2261,7 +2288,7 @@ function renderRecipesView() {
         ${ratingWidgetHtml(id, recipe, { collapsibleNotes: true })}
         <div class="card-actions">
           <button class="queue-btn ${inQueue ? 'queued' : ''}" data-queue="${id}">${inQueue ? 'Added' : 'Add'}</button>
-          ${currentUser === MENU_OWNER ? dayAssignSelectHtml(id) : ""}
+          ${isMenuOwner() ? dayAssignSelectHtml(id) : ""}
           ${entry.status === "candidate" ? `<button class="candidate-remove-btn" data-remove="${id}" title="Not interested — hide this new find">Remove</button>` : ""}
         </div>
       </div>`;
@@ -2776,7 +2803,7 @@ function macDetailHtml(entry, kind) {
     actions += `<span class="mac-vote-note">${list.length ? `${list.length} vote${list.length === 1 ? "" : "s"} this week: ${escapeHtml(list.join(", "))}` : "No votes yet this week"}</span>`;
   }
   actions += `<button type="button" class="mac-btn" data-queue="${id}">${queue[id] ? "Remove from Up Next" : "Add to Up Next"}</button>`;
-  if (currentUser === MENU_OWNER) actions += dayAssignSelectHtml(id).replace('class="filter-select"', 'class="mac-popup" aria-label="Assign to a day"');
+  if (isMenuOwner()) actions += dayAssignSelectHtml(id).replace('class="filter-select"', 'class="mac-popup" aria-label="Assign to a day"');
   if (entry.status === "candidate") {
     actions += macIsRemoved(entry)
       ? `<button type="button" class="mac-btn" data-restore="${id}">Restore New Find</button>`
@@ -2848,7 +2875,7 @@ function macRowMenuItems(entry, kind) {
     items.push({ title: mine ? "Remove My Vote" : "Vote for This", action: "vote", symbol: mine ? "xmark.circle" : "checkmark.circle" });
   }
   items.push({ title: queue[id] ? "Remove from Up Next" : "Add to Up Next", action: "queue", symbol: queue[id] ? "minus.circle" : "plus.circle" });
-  if (currentUser === MENU_OWNER) {
+  if (isMenuOwner()) {
     items.push({ title: "Assign to Day", symbol: "calendar", submenu: upcomingWeekKeys().map(key => {
       const existing = menu[key]?.recipeId || null;
       const note = existing === id ? " (already set)" : existing ? ` (replaces ${nameOf(existing)})` : "";
@@ -3028,13 +3055,13 @@ function macVoteCardHtml(entry) {
   const recipe = recipeDetails[entry.file];
   const list = macVotesFor(id);
   const mine = list.includes(currentUser);
-  const other = ((otherVotes[CURRENT_WEEK] || {})[id] || []).length;
+  const other = otherVotesText(id);
   const photo = macPhotoImg(entry.file);
   return `<div class="mac-vcard${mine ? " mine" : ""}" data-vcard="${escapeHtml(entry.file)}">
     ${photo ? `<div class="mac-vcard-photo">${photo}</div>` : ""}
     <div class="mac-vcard-body">
       <button type="button" class="mac-vcard-name" data-mac-open="${escapeHtml(entry.file)}">${escapeHtml(recipe.name)}</button>
-      <div class="mac-vcard-sub">${escapeHtml(macSubLine(entry))}${other ? ` · ${escapeHtml(HOUSEHOLD.other.title)}: ${other}` : ""}</div>
+      <div class="mac-vcard-sub">${escapeHtml(macSubLine(entry))}${other ? ` · ${escapeHtml(other)}` : ""}</div>
       <div class="mac-vcard-foot">${list.length ? macAvatarsHtml(list) : `<span class="mac-vcard-none">No votes yet</span>`}
         <button type="button" class="mac-vote-toggle${mine ? " on" : ""}" data-vote="${id}" aria-pressed="${mine}" aria-label="${mine ? "Remove your vote for" : "Vote for"} ${escapeHtml(recipe.name)}">${mine ? "✓" : "+"}</button>
       </div>
@@ -3079,7 +3106,7 @@ function macPlanItemHtml(entry, trail, owner) {
 }
 function macPlanCalendarHtml() {
   const keys = upcomingWeekKeys();
-  const owner = currentUser === MENU_OWNER;
+  const owner = isMenuOwner();
   const days = keys.map(key => {
     const rid = menu[key]?.recipeId || null;
     const entry = rid ? macEntryById(rid) : null;
@@ -3115,7 +3142,7 @@ function macPlanCalendarHtml() {
     <div class="mac-plan-cal">
       <div class="mac-plan-head">
         <h1>${escapeHtml(macRangeLabel(keys[0], keys[6]))}</h1>
-        ${owner ? "" : `<span class="mac-plan-note">Only ${escapeHtml(MENU_OWNER)} can change the plan.</span>`}
+        ${owner ? "" : `<span class="mac-plan-note">Only ${escapeHtml(MENU_OWNERS.join(" or "))} can change the plan.</span>`}
         <button type="button" class="mac-btn" data-week-shift="-7" aria-label="Previous week"${atEarliest ? " disabled" : ""}>‹</button>
         <button type="button" class="mac-btn" data-week-shift="0"${weekStartKey === TODAY_KEY ? " disabled" : ""}>Today</button>
         <button type="button" class="mac-btn" data-week-shift="7" aria-label="Next week">›</button>
@@ -3127,7 +3154,7 @@ function macPlanCalendarHtml() {
 // Drop on a day: move (swapping with what's there) or plan a new recipe.
 function macDropOnDay(toKey) {
   const d = macDrag; macDrag = null;
-  if (!d || currentUser !== MENU_OWNER) return;
+  if (!d || !isMenuOwner()) return;
   if (d.fromKey) {
     if (d.fromKey === toKey) return;
     const moving = menu[d.fromKey]?.recipeId || null;
@@ -3222,7 +3249,7 @@ function macRecipeWindowHtml() {
   let actions = "";
   if (canVote) actions += `<button type="button" class="mac-btn${mine ? "" : " primary"}" data-vote="${id}" aria-pressed="${mine}">${mine ? "Remove My Vote" : "Vote for This"}</button>`;
   actions += `<button type="button" class="mac-btn" data-queue="${id}">${queue[id] ? "Remove from Up Next" : "Add to Up Next"}</button>`;
-  if (currentUser === MENU_OWNER) actions += dayAssignSelectHtml(id).replace('class="filter-select"', 'class="mac-popup" aria-label="Assign to a day"');
+  if (isMenuOwner()) actions += dayAssignSelectHtml(id).replace('class="filter-select"', 'class="mac-popup" aria-label="Assign to a day"');
   if (canVote && list.length) actions += `<span class="mac-vote-note">Votes this week: ${escapeHtml(list.join(", "))}</span>`;
   const ingredients = recipe.recipeIngredient || [];
   const steps = macStepTexts(recipe.recipeInstructions);
@@ -3290,7 +3317,7 @@ function attachMacExtraHandlers() {
       e.preventDefault();
       const key = card.dataset.planCard;
       const items = [{ title: "Open Recipe", action: "open", arg: card.dataset.macOpenDbl, symbol: "macwindow" }];
-      if (currentUser === MENU_OWNER) items.push({ separator: true }, { title: `Clear ${friendlyDateLabel(key)}`, action: "clearDay", arg: key, symbol: "calendar.badge.minus" });
+      if (isMenuOwner()) items.push({ separator: true }, { title: `Clear ${friendlyDateLabel(key)}`, action: "clearDay", arg: key, symbol: "calendar.badge.minus" });
       macPostMenu(menu[key]?.recipeId || "", items);
     };
   });

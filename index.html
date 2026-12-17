@@ -311,6 +311,7 @@ window.HOUSEHOLD = (function(){
   .mac-col-head h2{all:unset;flex:1;font:700 13px/16px -apple-system,system-ui,sans-serif}
   .mac-col-mine{font-size:11px;color:var(--mac-label-2)}
   .mac-col-list{flex:1;overflow-y:auto;padding:2px 8px 10px;display:flex;flex-direction:column;gap:6px}
+  .mac-col-list > *{flex-shrink:0}
   .mac-col-list > .mac-btn{align-self:center;margin-top:4px}
   .mac-vcard{background:var(--mac-bg);border:1px solid var(--mac-sep);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;cursor:default}
   .mac-vcard.mine{border-color:var(--mac-accent);box-shadow:inset 0 0 0 1px var(--mac-accent)}
@@ -1085,7 +1086,20 @@ let recipesPendingTarget = null;   // the "file|file|..." order the pending time
 const RECIPES_RESORT_DEBOUNCE_MS = 1500;
 const expandedNotes = new Set(); // Recipes tab: cards whose notes are open
 let showRemovedCandidates = false; // New tab: whether the "Removed" section is expanded
-let voteExtraShown = {};       // Vote tab: category -> total recipes currently shown (defaults to 5 when unset); grows by 5 each "Show 5 more" click (session-only, not saved)
+let voteExtraShown = {};       // Vote tab: category -> how many times "Show 5 others" was clicked (session-only, not saved)
+// Vote tab: which recipes a category shows. Dinners someone already voted for
+// this week always stay; the rest are shown 5 at a time, and "Show 5 others"
+// swaps those 5 for the next 5 (wrapping back to the start), since clicking it
+// means none of them appealed.
+function voteVisible(pool, cat, hasVotes) {
+  const voted = pool.filter(hasVotes), rest = pool.filter(e => !hasVotes(e));
+  if (rest.length <= 5) return { visible: [...voted, ...rest], canSwap: false };
+  const pages = Math.ceil(rest.length / 5);
+  const start = ((voteExtraShown[cat] || 0) % pages) * 5;
+  let page = rest.slice(start, start + 5);
+  if (page.length < 5) page = page.concat(rest.slice(0, 5 - page.length));
+  return { visible: [...voted, ...page], canSwap: true };
+}
 const ratedThisVisit = new Set();   // recipeIds rated this visit: keeps their Meal Plan card visible until reload
 const expandedScaleLegends = new Set(); // recipeIds currently showing the "what do stars mean" legend
 
@@ -2097,14 +2111,12 @@ function renderVoteView() {
     if (!combined.length) return; // nothing at all for this category
     anyShown = true;
 
-    const shownCount = voteExtraShown[key] || Math.min(5, combined.length);
-    const visible = combined.slice(0, shownCount);
-    const moreRemaining = combined.length - visible.length;
+    const { visible, canSwap } = voteVisible(combined, key, e => (weekVotes[recipeIdFromFile(e.file)] || []).length > 0);
 
     html += `<div class="section-label">${escapeHtml(CATEGORY_LABELS[key])}</div>`;
     html += visible.map(entry => voteCardHtml(entry, weekVotes, entry.status === "unproven")).join("");
-    if (moreRemaining > 0) {
-      html += `<div class="removed-toggle" data-vote-more="${key}">Show ${Math.min(5, moreRemaining)} more ▼</div>`;
+    if (canSwap) {
+      html += `<div class="removed-toggle" data-vote-more="${key}">Show 5 others ↻</div>`;
     }
   });
 
@@ -2573,7 +2585,7 @@ function attachHandlers() {
   document.querySelectorAll("[data-vote-more]").forEach(btn => {
     btn.onclick = () => {
       const cat = btn.dataset.voteMore;
-      voteExtraShown[cat] = (voteExtraShown[cat] || 5) + 5;
+      voteExtraShown[cat] = (voteExtraShown[cat] || 0) + 1;
       render();
     };
   });
@@ -3218,13 +3230,12 @@ function macVoteBoardHtml() {
   const cols = Object.keys(CATEGORY_LABELS).map(cat => {
     const pool = macVotePool(cat);
     if (!pool.length) return "";
-    const shown = Math.min(pool.length, voteExtraShown[cat] || 5);
+    const { visible, canSwap } = voteVisible(pool, cat, e => macVotesFor(recipeIdFromFile(e.file)).length > 0);
     const mine = pool.filter(e => macVotesFor(recipeIdFromFile(e.file)).includes(currentUser)).length;
-    const more = pool.length - shown;
     return `<section class="mac-col" style="--cat:${macCatColor(cat)}" aria-labelledby="mac-col-${cat}">
       <header class="mac-col-head"><span class="mac-col-dot"></span><h2 id="mac-col-${cat}">${escapeHtml(CATEGORY_LABELS[cat])}</h2><span class="mac-col-mine">${mine ? `${mine} picked` : ""}</span></header>
-      <div class="mac-col-list">${pool.slice(0, shown).map(macVoteCardHtml).join("")}
-        ${more > 0 ? `<button type="button" class="mac-btn" data-vote-more="${cat}">Show ${Math.min(5, more)} More</button>` : ""}</div>
+      <div class="mac-col-list">${visible.map(macVoteCardHtml).join("")}
+        ${canSwap ? `<button type="button" class="mac-btn" data-vote-more="${cat}" title="Swap these for 5 other dinners">Show 5 Others</button>` : ""}</div>
     </section>`;
   }).join("");
   return `<div class="mac-board">

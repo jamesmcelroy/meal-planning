@@ -2,13 +2,12 @@
 # Builds "Family Dinners.app" (a native window around the live site) and installs it in ~/Applications.
 set -e
 cd "${0:A:h}"
-# macOS icon: blue tile on Apple's macOS icon grid (icons/icon-mac-1024.png)
-SRC="../icons/icon-mac-1024.png"; [ -f "$SRC" ] || SRC="../../icons/icon-mac-1024.png"
+SRC="../icons/icon-512.png"; [ -f "$SRC" ] || SRC="../../icons/icon-512.png"
 OUT="build/Family Dinners.app"
 rm -rf build && mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 swiftc -O -o "$OUT/Contents/MacOS/FamilyDinners" main.swift -framework Cocoa -framework WebKit
 cp Info.plist "$OUT/Contents/Info.plist"
-# App icon (macOS version of the PWA icon)
+# App icon from the PWA icon
 ICONSET=build/AppIcon.iconset; mkdir -p $ICONSET
 for s in 16 32 128 256 512; do
   sips -z $s $s "$SRC" --out $ICONSET/icon_${s}x${s}.png >/dev/null

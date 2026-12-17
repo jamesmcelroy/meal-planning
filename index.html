@@ -1536,8 +1536,39 @@ function listenToVotes() {
   }, (err) => console.error("votes listener error", err));
 }
 
+// The family's shared shopping pantry (shopping/pantry), used by the Mac
+// Shopping tab and the iPhone shopping app: items the family usually has
+// (item key -> name) and built-in staples they keep on the list (always).
+// Stays null outside the family household or when it can't be read.
+let sharedPantry = null;
+function listenToPantry() {
+  if (!db || HOUSEHOLD.dbPath.length) return;
+  fb.onSnapshot(fb.doc(db, "shopping", "pantry"), (snap) => {
+    const d = snap.exists() ? snap.data() : {};
+    sharedPantry = { items: d.items || {}, always: d.always || [] };
+    notifyMacApp();
+  }, () => { sharedPantry = null; });
+}
+// The Mac Shopping tab changes the shared pantry through this. Returns "" when saved.
+async function macPantryChange(op, key, name) {
+  if (!db || HOUSEHOLD.dbPath.length || !currentUser) return "The shared pantry is only for the family.";
+  const ref = fb.doc(db, "shopping", "pantry");
+  try {
+    if (op === "learn") await fb.setDoc(ref, { items: { [key]: name || key }, always: fb.arrayRemove(key) }, { merge: true });
+    else if (op === "forget") await fb.setDoc(ref, { items: { [key]: fb.deleteField() } }, { merge: true });
+    else if (op === "always") await fb.setDoc(ref, { items: { [key]: fb.deleteField() }, always: fb.arrayUnion(key) }, { merge: true });
+    else if (op === "unalways") await fb.setDoc(ref, { always: fb.arrayRemove(key) }, { merge: true });
+    else if (op === "import") {
+      const { items = {}, always = [] } = JSON.parse(name || "{}");
+      await fb.setDoc(ref, always.length ? { items, always: fb.arrayUnion(...always) } : { items }, { merge: true });
+    }
+    return "";
+  } catch (e) { return e.message || "Couldn't save the pantry."; }
+}
+
 function listenToMenu() {
   if (!db) return;
+  listenToPantry();
   fb.onSnapshot(col("menu"), (snap) => {
     menu = {};
     snap.forEach(docSnap => {
@@ -3615,11 +3646,12 @@ function macShoppingRecipes(files) {
   const upNext = Object.keys(queue).map(fileOf).filter(f => f && recipeDetails[f] && !week.some(w => w.file === f))
     .map(f => info(f, "Up Next"));
   const picked = (Array.isArray(files) ? files : files ? [files] : []).filter(f => recipeDetails[f]).map(f => info(f, ""));
-  return { week, upNext, picked };
+  return { week, upNext, picked, pantry: sharedPantry };
 }
 window.FamilyDinnersApp = {
   peopleAction: macPeopleAction,
   shoppingRecipes: macShoppingRecipes,
+  pantryChange: macPantryChange,
   setView: (view) => { if (currentUser) selectView(view); },
   setSearch: (q) => {
     searchQuery = q || "";

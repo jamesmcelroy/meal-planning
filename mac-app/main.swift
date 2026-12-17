@@ -1084,6 +1084,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 if case .success(let v) = result { done(v as? [String: Any]) } else { done(nil) }
             }
         }
+        shopping.pantryChange = { [weak self] op, key, name in
+            guard let self, self.onFamilyPage else { return }
+            self.webView.callAsyncJavaScript("return window.FamilyDinnersApp && FamilyDinnersApp.pantryChange ? FamilyDinnersApp.pantryChange(op, key, name) : 'unavailable'",
+                                             arguments: ["op": op, "key": key, "name": name], in: nil, in: .page) { result in
+                if case .success(let v) = result, let msg = v as? String, !msg.isEmpty { NSLog("Pantry not saved: %@", msg) }
+            }
+        }
         shopping.onSent = { [weak self] count, list in
             guard let self else { return }
             let a = NSAlert()

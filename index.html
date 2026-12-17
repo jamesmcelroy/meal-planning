@@ -55,6 +55,9 @@ window.HOUSEHOLD = (function(){
   if (h.id !== "family") document.title = h.title;
   return h;
 })();
+// Someone already picked their name on this device: don't flash the name
+// picker while the page loads; the app opens straight to the main screen.
+try { if (localStorage.getItem(window.HOUSEHOLD.storagePrefix + "user")) document.documentElement.classList.add("has-user"); } catch (e) {}
 </script>
 <script>
 // Appearance: "light", "dark" or "system" (default). Applied before the page
@@ -459,6 +462,7 @@ window.HOUSEHOLD = (function(){
   /* Light deterrent only, not real security -- see comment on #passwordGate
      below and the script that drives it, near the top of <body>. */
   html.locked #namePicker,html.locked #app{display:none}
+  html.has-user #namePicker{display:none}
   #passwordGate{
     position:fixed;inset:0;background:var(--surface-grouped);z-index:200;
     display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;
@@ -1369,7 +1373,7 @@ function applyMyPeople() {
   renderNamePicker();
   const appShown = document.getElementById("app").style.display !== "none";
   if (currentUser && !FAMILY_MEMBERS.includes(currentUser)) {
-    if (appShown) switchUser(); else currentUser = null;
+    if (appShown) switchUser(); else { currentUser = null; document.documentElement.classList.remove("has-user"); }
   } else if (!appShown) {
     const saved = localStorage.getItem(USER_STORAGE);
     if (saved && FAMILY_MEMBERS.includes(saved)) { currentUser = saved; showApp(); }
@@ -3612,6 +3616,8 @@ window.FamilyDinnersApp = {
   await loadRecipes();
   if (currentUser && FAMILY_MEMBERS.includes(currentUser)) {
     showApp();
+  } else {
+    document.documentElement.classList.remove("has-user"); // no valid saved name: ask
   }
   notifyMacApp();
   initFirebase(); // runs in background; app is usable before this resolves

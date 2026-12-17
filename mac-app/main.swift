@@ -1,6 +1,7 @@
 import Cocoa
 import WebKit
 
+let appName = "McElroy Family Dinners"
 let defaultHome = URL(string: "https://jamesmcelroy.github.io/meal-planning/")!
 
 // The page's tabs, in order.
@@ -56,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
-        window.title = "Family Dinners"
+        window.title = appName
         window.minSize = NSSize(width: 900, height: 600)
         window.contentView = webView
         window.toolbarStyle = .unified
@@ -241,7 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if e.code == NSURLErrorCancelled { return }
         let html = """
         <html><body style="font-family:-apple-system;background:Canvas;color:CanvasText;color-scheme:light dark;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
-        <div style="text-align:center"><h2>Can't reach Family Dinners</h2><p>Check your internet connection, then press ⌘R to try again.</p></div></body></html>
+        <div style="text-align:center"><h2>Can't reach \(appName)</h2><p>Check your internet connection, then press ⌘R to try again.</p></div></body></html>
         """
         webView.loadHTMLString(html, baseURL: nil)
     }
@@ -304,14 +305,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         func appearance(_ t: String, _ v: String) -> NSMenuItem {
             let i = item(t, #selector(setAppearance(_:)), "", mine: true); i.representedObject = v; return i
         }
-        add("Family Dinners", [
-            item("About Family Dinners", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+        add(appName, [
+            item("About \(appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
             .separator(),
-            item("Hide Family Dinners", #selector(NSApplication.hide(_:)), "h"),
+            item("Hide \(appName)", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             item("Show All", #selector(NSApplication.unhideAllApplications(_:)), ""),
             .separator(),
-            item("Quit Family Dinners", #selector(NSApplication.terminate(_:)), "q")])
+            item("Quit \(appName)", #selector(NSApplication.terminate(_:)), "q")])
         add("File", [
             item("Switch Person…", #selector(switchPerson), "p", [.command, .shift], mine: true),
             .separator(),

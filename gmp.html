@@ -8,7 +8,6 @@ layout: null
 ---
 {% capture app %}{% include_relative index.html %}{% endcapture %}{{ app
   | replace: '<html lang="en" class="locked">', '<html lang="en" class="locked" data-household="gmp">'
-  | replace: '<title>Family Dinners</title>', '<title>GMP</title>'
   | replace: '<link rel="manifest" href="manifest.json">', '<link rel="manifest" href="manifest-gmp.json">'
   | replace: '<meta name="apple-mobile-web-app-title" content="Dinners">', '<meta name="apple-mobile-web-app-title" content="GMP">'
 }}

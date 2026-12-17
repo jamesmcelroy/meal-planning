@@ -40,6 +40,9 @@ window.HOUSEHOLD = (function(){
   };
   var h = all[document.documentElement.getAttribute("data-household")] || all.family;
   h.other = all[h.other];
+  // The family page keeps the names written in its HTML; other households
+  // swap in their own.
+  if (h.id !== "family") document.title = h.title;
   return h;
 })();
 </script>
@@ -734,8 +737,10 @@ window.HOUSEHOLD = (function(){
   var input = document.getElementById("gatePassword");
   var error = document.getElementById("gateError");
   var button = document.getElementById("gateSubmit");
-  document.getElementById("gateTitle").textContent = H.title;
-  document.getElementById("gateText").textContent = H.gateText;
+  if (H.id !== "family") {
+    document.getElementById("gateTitle").textContent = H.title;
+    document.getElementById("gateText").textContent = H.gateText;
+  }
   document.getElementById("gateUser").value = H.email;
 
   function reveal(){
@@ -818,7 +823,7 @@ const HOUSEHOLD = window.HOUSEHOLD;
 const FAMILY_MEMBERS = HOUSEHOLD.members;
 const MENU_OWNER = HOUSEHOLD.menuOwner; // only this person can set what's cooking each night
 const USER_STORAGE = HOUSEHOLD.storagePrefix + "user";
-document.querySelector("header.top h1").textContent = HOUSEHOLD.title;
+if (HOUSEHOLD.id !== "family") document.querySelector("header.top h1").textContent = HOUSEHOLD.title;
 
 // Firebase is loaded dynamically and lazily so that a network hiccup or a
 // blocked CDN doesn't take down the whole app — the name picker, recipe

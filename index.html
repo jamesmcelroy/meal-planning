@@ -364,6 +364,12 @@ window.HOUSEHOLD = (function(){
   .mac-plan-empty{border:1px dashed var(--mac-label-3);border-radius:8px;min-height:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mac-label-2);font-size:11px;line-height:14px;text-align:center;padding:6px}
   .mac-day.drop .mac-plan-empty{border:2px dashed var(--mac-accent);color:var(--mac-accent)}
   .mac-plan-below{padding:4px 24px 40px}
+  /* Mac app: below the week, one column: Tonight, Rate a recent night, Earlier dinners */
+  html.in-mac-app .mac-plan-below .plan-layout{display:flex;flex-direction:column;gap:28px}
+  html.in-mac-app .mac-plan-below .plan-tonight{order:1}
+  html.in-mac-app .mac-plan-below .plan-recent{order:2}
+  html.in-mac-app .mac-plan-below .plan-history{order:3}
+  html.in-mac-app .mac-plan-below .plan-people{order:4}
 
   .mac-split.mac-single{display:block}
   .mac-single > .mac-list{height:100vh;box-sizing:border-box;border-right:0;padding:0}

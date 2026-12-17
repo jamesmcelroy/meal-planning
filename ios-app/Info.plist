@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Shopping</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Photograph aisle signs and pantry items to fill in their details.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Tells which store you're in, so the list sorts by that store's aisles.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Sends your list to the Reminders list that AnyList imports from.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Sends your list to the Reminders list that AnyList imports from.</string>
+</dict>
+</plist>

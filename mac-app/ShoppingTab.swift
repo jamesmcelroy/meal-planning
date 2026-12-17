@@ -70,6 +70,10 @@ struct ShoppingState {
     var staplesOn: Set<String> = []          // pantry staples put on the list
     var titles: [String: String] = [:]       // item key -> reworded title
     var sent: [String: String] = [:]         // recipe file -> when its ingredients were sent
+    // Kept across lists: what the family usually has (learned when an item is unchecked),
+    // and built-in staples they want on the list every time.
+    var pantry: [String: String] = [:]       // item key -> how it was named
+    var notPantry: Set<String> = []
 
     static func load() -> ShoppingState {
         var s = ShoppingState()
@@ -80,11 +84,14 @@ struct ShoppingState {
         s.staplesOn = Set(d["staplesOn"] as? [String] ?? [])
         s.titles = d["titles"] as? [String: String] ?? [:]
         s.sent = d["sent"] as? [String: String] ?? [:]
+        s.pantry = d["pantry"] as? [String: String] ?? [:]
+        s.notPantry = Set(d["notPantry"] as? [String] ?? [])
         return s
     }
     func save() {
         UserDefaults.standard.set(["picks": picks, "added": added, "removed": Array(removed).sorted(),
-                                   "staplesOn": Array(staplesOn).sorted(), "titles": titles, "sent": sent], forKey: Self.key)
+                                   "staplesOn": Array(staplesOn).sorted(), "titles": titles, "sent": sent,
+                                   "pantry": pantry, "notPantry": Array(notPantry).sorted()], forKey: Self.key)
     }
 }
 
@@ -162,7 +169,9 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
 
         let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         accessNote.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let bar = NSStackView(views: [listLabel, listPopup, accessNote, accessButton, spacer, sendButton])
+        let pantryButton = NSButton(title: "Manage Pantry…", target: self, action: #selector(managePantry))
+        pantryButton.bezelStyle = .push
+        let bar = NSStackView(views: [listLabel, listPopup, accessNote, accessButton, spacer, pantryButton, sendButton])
         bar.orientation = .horizontal; bar.spacing = 8
         bar.edgeInsets = NSEdgeInsets(top: 10, left: 20, bottom: 12, right: 20)
         let barLine = NSBox(); barLine.boxType = .separator
@@ -301,6 +310,10 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
     func rebuildItems() {
         let picked = choices.filter(isOn).map(\.recipe)
         items = ShoppingList.build(picked)
+        for i in items {
+            if state.pantry[i.key] != nil { i.isStaple = true }
+            if state.notPantry.contains(i.key) { i.isStaple = false }
+        }
         for i in items { i.customTitle = state.titles[i.key] }
         let keys = Set(items.map(\.key))
         state.removed = state.removed.filter { keys.contains($0) }
@@ -426,7 +439,7 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
                 let ticked = items.filter { !$0.isStaple && isIncluded($0) }.count
                 return headerCell("To Buy · \(ticked) of \(n) checked")
             }
-            return headerCell("Pantry Staples & Spices · unchecked unless you need them")
+            return headerCell("Pantry · usually on hand, unchecked unless you need them")
         case .item(let item):
             let on = isIncluded(item)
             let cell = NSTableCellView()
@@ -517,10 +530,17 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         guard !keys.isEmpty else { return }
         let before = state
         for k in keys {
-            if items.first(where: { $0.key == k })?.isStaple == true {
-                if on { state.staplesOn.insert(k) } else { state.staplesOn.remove(k) }
+            guard let item = items.first(where: { $0.key == k }) else { continue }
+            if item.isStaple {
+                if on, state.pantry[k] != nil { state.pantry[k] = nil }      // learned by mistake: a normal item again
+                else if on { state.staplesOn.insert(k) } else { state.staplesOn.remove(k) }
+            } else if on {
+                state.removed.remove(k)
             } else {
-                if on { state.removed.remove(k) } else { state.removed.insert(k) }
+                // Unchecked: remember that we usually have it.
+                state.pantry[k] = ShoppingList.capitalized(ShoppingList.pickName(item.names, plural: false, key: k))
+                state.notPantry.remove(k)
+                state.removed.remove(k)
             }
         }
         state.save()
@@ -575,10 +595,21 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         guard rows.indices.contains(r), case .item(let clicked) = rows[r] else { return }
         let targets = itemTable.selectedRowIndexes.contains(r) ? selectedItems : [clicked]
         let checked = targets.filter(isIncluded), unchecked = targets.filter { !isIncluded($0) }
-        if !checked.isEmpty {
-            let m = NSMenuItem(title: checked.count == 1 ? "Already Have" : "Already Have These \(checked.count)", action: #selector(menuUncheck(_:)), keyEquivalent: "")
-            m.target = self; m.representedObject = checked.map(\.key)
-            m.image = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: nil)
+        let regular = checked.filter { !$0.isStaple }
+        if !regular.isEmpty {
+            let m = NSMenuItem(title: "We Usually Have This", action: #selector(menuUncheck(_:)), keyEquivalent: "")
+            m.target = self; m.representedObject = regular.map(\.key)
+            m.image = NSImage(systemSymbolName: "cabinet", accessibilityDescription: nil)
+            menu.addItem(m)
+            let w = NSMenuItem(title: "Have It This Week Only", action: #selector(menuThisWeek(_:)), keyEquivalent: "")
+            w.target = self; w.representedObject = regular.map(\.key)
+            w.image = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: nil)
+            menu.addItem(w)
+        }
+        let stapleOn = checked.filter(\.isStaple)
+        if !stapleOn.isEmpty {
+            let m = NSMenuItem(title: "Don't Need It", action: #selector(menuUncheck(_:)), keyEquivalent: "")
+            m.target = self; m.representedObject = stapleOn.map(\.key)
             menu.addItem(m)
         }
         if !unchecked.isEmpty {
@@ -586,6 +617,13 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
             m.target = self; m.representedObject = unchecked.map(\.key)
             m.image = NSImage(systemSymbolName: "cart.badge.plus", accessibilityDescription: nil)
             menu.addItem(m)
+        }
+        let staples = targets.filter(\.isStaple)
+        if !staples.isEmpty {
+            let a = NSMenuItem(title: "Always Put on the List", action: #selector(menuAlwaysBuy(_:)), keyEquivalent: "")
+            a.target = self; a.representedObject = staples.map(\.key)
+            a.image = NSImage(systemSymbolName: "cart", accessibilityDescription: nil)
+            menu.addItem(a)
         }
         if targets.count == 1 {
             menu.addItem(.separator())
@@ -600,6 +638,39 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
             }
         }
     }
+    @objc func menuThisWeek(_ s: NSMenuItem) {
+        let keys = s.representedObject as? [String] ?? []
+        let before = state
+        for k in keys { state.removed.insert(k) }
+        state.save()
+        view.window?.undoManager?.registerUndo(withTarget: self) { vc in vc.restore(before) }
+        view.window?.undoManager?.setActionName("Uncheck")
+        rebuildItems()
+    }
+    @objc func menuAlwaysBuy(_ s: NSMenuItem) {
+        let keys = s.representedObject as? [String] ?? []
+        let before = state
+        for k in keys { state.pantry[k] = nil; state.notPantry.insert(k); state.staplesOn.remove(k); state.removed.remove(k) }
+        state.save()
+        view.window?.undoManager?.registerUndo(withTarget: self) { vc in vc.restore(before) }
+        view.window?.undoManager?.setActionName("Always Put on the List")
+        rebuildItems()
+    }
+
+    // MARK: Manage Pantry
+
+    @objc func managePantry() {
+        let sheet = PantrySheetController(state: state) { [weak self] pantry, notPantry in
+            guard let self else { return }
+            let before = self.state
+            self.state.pantry = pantry; self.state.notPantry = notPantry; self.state.save()
+            self.view.window?.undoManager?.registerUndo(withTarget: self) { vc in vc.restore(before) }
+            self.view.window?.undoManager?.setActionName("Change Pantry")
+            self.rebuildItems()
+        }
+        presentAsSheet(sheet)
+    }
+
     @objc func menuUncheck(_ s: NSMenuItem) { setIncluded(s.representedObject as? [String] ?? [], false) }
     @objc func menuCheck(_ s: NSMenuItem) { setIncluded(s.representedObject as? [String] ?? [], true) }
     @objc func menuEdit(_ s: NSMenuItem) {
@@ -654,4 +725,112 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         rebuildItems()
         onSent?(titles.count, list.title)
     }
+}
+
+
+/// Lists what the app has learned the family usually has on hand, and the staples
+/// they want on the list every time, so either can be undone.
+final class PantrySheetController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+    enum Row { case header(String), learned(String, String), always(String) }
+    var pantry: [String: String]
+    var notPantry: Set<String>
+    let onDone: ([String: String], Set<String>) -> Void
+    let table = NSTableView()
+    var rows: [Row] = []
+    let removeButton = NSButton(title: "Remove", target: nil, action: nil)
+
+    init(state: ShoppingState, onDone: @escaping ([String: String], Set<String>) -> Void) {
+        pantry = state.pantry; notPantry = state.notPantry; self.onDone = onDone
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func loadView() {
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 420))
+        let title = NSTextField(labelWithString: "Pantry")
+        title.font = .boldSystemFont(ofSize: NSFont.systemFontSize + 2)
+        let note = NSTextField(wrappingLabelWithString: "Items you unchecked are remembered as things you usually have, and start unchecked next time. Remove one to put it back on the list by default.")
+        note.textColor = .secondaryLabelColor
+        note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        table.style = .inset
+        table.headerView = nil
+        table.allowsMultipleSelection = true
+        table.addTableColumn(NSTableColumn(identifier: .init("name")))
+        table.dataSource = self; table.delegate = self
+        let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        removeButton.target = self; removeButton.action = #selector(removeSelected)
+        removeButton.isEnabled = false
+        let done = NSButton(title: "Done", target: self, action: #selector(finish))
+        done.keyEquivalent = "\r"
+        let spacer = NSView()
+        let buttons = NSStackView(views: [removeButton, spacer, done])
+        for v in [title, note, scroll, buttons] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+        NSLayoutConstraint.activate([
+            title.topAnchor.constraint(equalTo: root.topAnchor, constant: 20),
+            title.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            note.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 6),
+            note.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            note.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
+            scroll.topAnchor.constraint(equalTo: note.bottomAnchor, constant: 12),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
+            buttons.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 12),
+            buttons.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            buttons.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
+            buttons.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -20),
+        ])
+        view = root
+        reload()
+    }
+
+    func reload() {
+        rows = []
+        let learned = pantry.sorted { $0.value.localizedCaseInsensitiveCompare($1.value) == .orderedAscending }
+        rows.append(.header("Usually Have"))
+        rows += learned.isEmpty ? [.header("Nothing yet. Uncheck an item to add it.")] : learned.map { .learned($0.key, $0.value) }
+        if !notPantry.isEmpty {
+            rows.append(.header("Always on the List"))
+            rows += notPantry.sorted().map { .always($0) }
+        }
+        table.reloadData()
+        removeButton.isEnabled = false
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { if case .header = rows[row] { return true }; return false }
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { if case .header = rows[row] { return false }; return true }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let text: String
+        switch rows[row] {
+        case .header(let t): text = t
+        case .learned(_, let name): text = name
+        case .always(let key): text = ShoppingList.capitalized(key)
+        }
+        let cell = NSTableCellView()
+        let f = NSTextField(labelWithString: text)
+        if case .header = rows[row] { f.font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize); f.textColor = .secondaryLabelColor }
+        f.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(f)
+        NSLayoutConstraint.activate([f.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+                                     f.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                                     f.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+        return cell
+    }
+    func tableViewSelectionDidChange(_ notification: Notification) { removeButton.isEnabled = !table.selectedRowIndexes.isEmpty }
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 51 || event.keyCode == 117 { removeSelected(); return }
+        super.keyDown(with: event)
+    }
+    @objc func removeSelected() {
+        for r in table.selectedRowIndexes {
+            switch rows[r] {
+            case .learned(let k, _): pantry[k] = nil
+            case .always(let k): notPantry.remove(k)
+            case .header: break
+            }
+        }
+        reload()
+    }
+    @objc func finish() { onDone(pantry, notPantry); dismiss(nil) }
 }

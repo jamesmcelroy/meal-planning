@@ -81,6 +81,12 @@ enum ShoppingList {
             }
         }
         let list = order.map { items[$0]! }
+        // Canned tomatoes ("1 can (14.5 oz) diced tomatoes")
+        for i in list where !i.isStaple && i.key.contains("tomato") && !i.unitOrder.isEmpty
+            && i.unitOrder.allSatisfy({ $0.hasPrefix("can") || $0.hasPrefix("jar") }) { i.isStaple = true }
+        // A tablespoon or less of something that keeps in a jar or bottle is almost always on hand.
+        for i in list where !i.isStaple && !i.unitOrder.isEmpty && i.unitOrder.allSatisfy({ $0 == "tsp" })
+            && (i.amounts["tsp"] ?? 99) <= 3 && !isFresh(i.key) { i.isStaple = true }
         list.forEach { $0.include = !$0.isStaple }
         return list
     }
@@ -206,6 +212,7 @@ enum ShoppingList {
     /// and seasonings; vinegars and extracts; and baking basics.
     static func isStaple(_ name: String) -> Bool {
         let words = name.replacingOccurrences(of: "-", with: " ").split(separator: " ").map(String.init)
+        if isPantryBasic(words) { return true }
         if words.contains(where: { ["salt", "pepper", "oil", "water", "spray", "ice"].contains($0) }),
            words.allSatisfy({ stapleWords.contains($0) }) { return true }
         if words.contains(where: { ["garlic", "rice", "potato", "sprig", "sprigs", "juice"].contains($0) }) && !words.contains(where: { ["powder", "salt", "vinegar"].contains($0) }) { return false }
@@ -219,6 +226,44 @@ enum ShoppingList {
         return words.contains(where: { spiceWords.contains(singular($0)) }) && words.count <= 3
             && !words.contains(where: { ["fresh", "chicken", "beef", "pork", "sauce", "paste"].contains($0) })
     }
+    /// Condiments, sauces, broth, rice, dried pasta and canned tomatoes.
+    static func isPantryBasic(_ words: [String]) -> Bool {
+        let w = Set(words.map(singular))
+        if w.contains("fresh") || w.contains("frozen") { return false }
+        if !w.isDisjoint(with: condimentWords) { return true }
+        if w.contains("mustard") && !w.contains("green") { return true }
+        if w.contains("sauce"), !w.isDisjoint(with: ["hot", "soy", "fish", "oyster", "hoisin", "bbq", "barbecue", "teriyaki", "worcestershire", "tomato", "pizza", "marinara", "pasta", "enchilada", "sriracha", "chili", "steak", "taco", "buffalo"]) { return true }
+        if w.contains("syrup") || (w.contains("honey") && words.count <= 2) { return true }
+        if (w.contains("broth") || w.contains("stock") || w.contains("bouillon")), !w.contains("fish") || w.contains("chicken") { return true }
+        if w.contains("rice"), w.isDisjoint(with: freshWords), w.isDisjoint(with: ["noodle", "paper", "cake", "cooked", "leftover", "wine", "vinegar", "flour"]) { return true }
+        if !w.isDisjoint(with: pastaWords) { return true }
+        if w.contains("tomato"), !w.isDisjoint(with: ["paste", "canned", "crushed", "puree", "sauce", "stewed"]) { return true }
+        if w.contains("sesame") && w.contains("oil") { return true }
+        if w.contains("breadcrumb") || w.contains("panko") || (w.contains("bread") && w.contains("crumb")) { return true }
+        if w.contains("peanut") && w.contains("butter") { return true }
+        return false
+    }
+    static let condimentWords: Set<String> = [
+        "ketchup", "catsup", "mayo", "mayonnaise", "sriracha", "hoisin", "worcestershire", "soy", "tamari",
+        "relish", "molasses", "gochujang", "harissa", "tahini", "miso", "cornmeal", "oat", "oatmeal", "cornstarch",
+    ]
+    static let pastaWords: Set<String> = [
+        "pasta", "spaghetti", "penne", "rigatoni", "linguine", "fettuccine", "fettucine", "macaroni", "elbow", "ziti",
+        "orzo", "farfalle", "rotini", "fusilli", "lasagna", "lasagne", "angel", "vermicelli", "couscous", "egg noodle", "shell",
+    ]
+    /// Produce, meat, fish, dairy and eggs: always worth buying, however little a recipe uses.
+    static func isFresh(_ key: String) -> Bool {
+        let w = Set(key.replacingOccurrences(of: "-", with: " ").split(separator: " ").map { singular(String($0)) })
+        return !w.isDisjoint(with: freshWords)
+    }
+    static let freshWords: Set<String> = [
+        "onion", "shallot", "scallion", "leek", "garlic", "ginger", "lemon", "lime", "orange", "zest", "cilantro", "parsley",
+        "basil", "mint", "dill", "chive", "rosemary", "sage", "thyme", "jalapeno", "serrano", "chile", "pepper", "tomato",
+        "carrot", "celery", "potato", "spinach", "lettuce", "cabbage", "kale", "broccoli", "mushroom", "zucchini", "squash",
+        "avocado", "apple", "cucumber", "corn", "bean", "pea", "chicken", "beef", "pork", "turkey", "sausage", "bacon",
+        "ham", "shrimp", "salmon", "fish", "steak", "butter", "cream", "milk", "yogurt", "cheese", "parmesan", "egg",
+        "buttermilk", "tofu", "juice",
+    ]
     static let groundMeats: Set<String> = ["beef", "pork", "turkey", "chicken", "lamb", "veal", "sausage", "bison", "meat"]
     static let spiceWords: Set<String> = [
         "cumin", "paprika", "cayenne", "oregano", "thyme", "cinnamon", "nutmeg", "turmeric", "coriander", "allspice",

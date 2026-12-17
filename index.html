@@ -461,6 +461,20 @@
   }
   .week-item .ds-dd.is-action > summary::after{content:none}
   .week-item .ds-dd.is-action > summary:hover{text-decoration:underline}
+  .week-item .link-btn{
+    flex:0 0 96px;width:96px;padding:4px 0;background:none;text-align:right;
+    color:var(--accent-blue);font-size:13px;line-height:18px;font-weight:600;letter-spacing:-0.08px;cursor:pointer;
+  }
+  .week-item .link-btn:hover{text-decoration:underline}
+  .picker-dialog{height:min(80vh, 720px)}
+  .picker-search{padding:12px 20px 4px}
+  .picker-search input{width:100%;height:40px;padding:0 14px;border:none;border-radius:10px;background:var(--fill-quaternary);color:var(--label);font:inherit;font-size:16px}
+  .picker-results{flex:1;padding-top:4px}
+  .picker-group{padding:14px 4px 6px;font-size:12px;line-height:16px;font-weight:600;color:var(--label-secondary-aa);text-transform:uppercase;letter-spacing:0.02em}
+  .picker-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:100%;padding:10px 12px;border-radius:10px;background:none;text-align:left;color:var(--label);font-size:15px;line-height:20px;cursor:pointer}
+  .picker-row:hover, .picker-row:focus-visible{background:var(--fill-quaternary)}
+  .picker-meta{flex:none;font-size:13px;color:var(--label-secondary)}
+  .picker-hint, .picker-empty{padding:16px 4px;font-size:13px;color:var(--label-secondary)}
   .ds-pop__group{padding:10px 12px 4px;font-size:12px;line-height:16px;font-weight:600;color:var(--label-secondary-aa);text-transform:uppercase;letter-spacing:0.02em}
   .plan-week{order:1} .plan-tonight{order:2} .plan-recent{order:3} .plan-history{order:4}
 
@@ -546,6 +560,7 @@
     .plan-week .week-item select, .plan-week .week-item .ds-dd{flex:none;width:100%;max-width:none}
     .plan-week .week-item select.link-select{text-align:left;text-align-last:left;margin-top:auto}
     .plan-week .week-item .ds-dd.is-action{margin-top:auto}
+    .plan-week .week-item .link-btn{flex:none;width:auto;text-align:left;align-self:flex-start;margin-top:auto}
     .filter-bar .ds-dd__value{max-width:180px}
   }
 
@@ -637,6 +652,7 @@
 
   <main id="main"></main>
   <dialog id="recipeDialog" class="recipe-dialog" aria-labelledby="recipeDialogTitle"></dialog>
+  <dialog id="pickerDialog" class="recipe-dialog picker-dialog" aria-labelledby="pickerDialogTitle"></dialog>
 
   <nav class="tabs">
     <button data-view="tonight" class="active"><span class="ic">🍽️</span>Meal Plan</button>
@@ -838,21 +854,9 @@ function moveMealSelectHtml(fromKey, recipeId) {
   return `<select class="link-select" data-move-meal="${fromKey}" aria-label="Move this dinner to another day"><option value="">Move to…</option>${options}</select>`;
 }
 
-function addMealSelectHtml(dateKey) {
-  // Lets James put a recipe on an empty day right from the planner. The
-  // shared "Up next" list comes first, then every recipe A–Z (skipping new
-  // finds that were removed). One-shot, like Move to…
-  const byName = (a, b) => a.name.localeCompare(b.name);
-  const named = recipesIndex
-    .filter(e => !(e.status === "candidate" && overrides[recipeIdFromFile(e.file)]?.removed))
-    .map(e => ({ id: recipeIdFromFile(e.file), name: recipeDetails[e.file]?.name }))
-    .filter(r => r.name);
-  const upNext = named.filter(r => queue[r.id]).sort(byName);
-  const all = [...named].sort(byName);
-  const opt = r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`;
-  return `<select class="link-select" data-add-meal="${dateKey}" aria-label="Add a dinner for ${escapeHtml(friendlyDateLabel(dateKey))}"><option value="">Add meal…</option>` +
-    (upNext.length ? `<optgroup label="Up next">${upNext.map(opt).join("")}</optgroup>` : "") +
-    `<optgroup label="All recipes">${all.map(opt).join("")}</optgroup></select>`;
+function addMealButtonHtml(dateKey) {
+  // Opens the searchable meal picker (openMealPicker) for an empty day.
+  return `<button type="button" class="link-btn" data-add-meal="${dateKey}" aria-label="Add a dinner for ${escapeHtml(friendlyDateLabel(dateKey))}">Add meal…</button>`;
 }
 
 function recipeIdFromFile(file) {
@@ -1130,7 +1134,7 @@ function renderTonightView() {
       <div class="week-item">
         <span class="wdate${isToday ? " today" : ""}">${escapeHtml(label)}</span>
         <span class="wname${dayRecipe ? "" : " unset"}">${dayRecipe ? escapeHtml(dayRecipe.name) : "Not set"}</span>
-        ${currentUser === MENU_OWNER && !dayRecipeId ? addMealSelectHtml(key) : ""}
+        ${currentUser === MENU_OWNER && !dayRecipeId ? addMealButtonHtml(key) : ""}
       </div>`;
   }).join("");
   html += `</div>`;
@@ -1311,9 +1315,78 @@ function openRecipe(file) {
 
 document.addEventListener("click", (e) => {
   // Click on the dimmed backdrop (the dialog itself, outside its content) closes it.
-  const dialog = document.getElementById("recipeDialog");
-  if (dialog && dialog.open && e.target === dialog) dialog.close();
+  if (e.target.matches && e.target.matches("dialog.recipe-dialog[open]")) e.target.close();
 });
+
+// ---------- Meal picker (Add meal… on an empty planner day) ----------
+// A search box over every recipe, with short lists (Up next, this week's
+// top votes, highest rated) shown before you type.
+function pickerRecipes() {
+  return recipesIndex
+    .filter(e => !(e.status === "candidate" && overrides[recipeIdFromFile(e.file)]?.removed))
+    .map(e => ({ entry: e, id: recipeIdFromFile(e.file), recipe: recipeDetails[e.file] }))
+    .filter(r => r.recipe && r.recipe.name);
+}
+
+function pickerRowHtml(r) {
+  const mins = iso8601ToMinutes(r.recipe.totalTime);
+  const avg = avgStars(r.id);
+  const meta = [mins ? `${mins} min` : "", avg ? `★ ${avg.toFixed(1)}` : ""].filter(Boolean).join(" · ");
+  return `<button type="button" class="picker-row" data-pick="${r.id}"><span class="picker-name">${escapeHtml(r.recipe.name)}</span>${meta ? `<span class="picker-meta">${meta}</span>` : ""}</button>`;
+}
+
+function pickerResultsHtml(query) {
+  const all = pickerRecipes();
+  const q = query.trim().toLowerCase();
+  if (q) {
+    const hits = all
+      .map(r => ({ r, inName: r.recipe.name.toLowerCase().includes(q), any: recipeSearchText(r.entry, r.recipe).includes(q) }))
+      .filter(x => x.any)
+      .sort((a, b) => (b.inName - a.inName) || a.r.recipe.name.localeCompare(b.r.recipe.name))
+      .map(x => x.r);
+    if (!hits.length) return `<p class="picker-empty">No recipes match “${escapeHtml(query)}”.</p>`;
+    return `<div class="picker-group">${hits.length} match${hits.length === 1 ? "" : "es"}</div>` + hits.map(pickerRowHtml).join("");
+  }
+  const weekVotes = votes[CURRENT_WEEK] || {};
+  const section = (title, list) => list.length ? `<div class="picker-group">${title}</div>` + list.map(pickerRowHtml).join("") : "";
+  const upNext = all.filter(r => queue[r.id]).sort((a, b) => a.recipe.name.localeCompare(b.recipe.name));
+  const topVotes = all.filter(r => (weekVotes[r.id] || []).length)
+    .sort((a, b) => weekVotes[b.id].length - weekVotes[a.id].length).slice(0, 5);
+  const topRated = all.filter(r => avgStars(r.id))
+    .sort((a, b) => avgStars(b.id) - avgStars(a.id) || a.recipe.name.localeCompare(b.recipe.name)).slice(0, 8);
+  return section("Up next", upNext) + section("Top votes this week", topVotes) + section("Highest rated", topRated) +
+    `<p class="picker-hint">Type to search all ${all.length} recipes by name or ingredient.</p>`;
+}
+
+function openMealPicker(dateKey) {
+  const dialog = document.getElementById("pickerDialog");
+  if (!dialog) return;
+  dialog.innerHTML = `
+    <div class="rd-head">
+      <h2 id="pickerDialogTitle">Add dinner · ${escapeHtml(friendlyDateLabel(dateKey))}</h2>
+      <button type="button" class="rd-close" data-close-picker aria-label="Close">✕</button>
+    </div>
+    <div class="picker-search"><input type="search" id="pickerSearch" placeholder="Search recipes or ingredients" autocomplete="off" aria-label="Search recipes"></div>
+    <div class="rd-body picker-results" id="pickerResults">${pickerResultsHtml("")}</div>`;
+  const input = dialog.querySelector("#pickerSearch");
+  const results = dialog.querySelector("#pickerResults");
+  input.oninput = () => { results.innerHTML = pickerResultsHtml(input.value); results.scrollTop = 0; };
+  input.onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const first = results.querySelector("[data-pick]");
+    if (first) first.click();
+  };
+  results.onclick = (e) => {
+    const row = e.target.closest("[data-pick]");
+    if (!row) return;
+    dialog.close();
+    setTonightRecipe(dateKey, row.dataset.pick);
+  };
+  dialog.querySelector("[data-close-picker]").onclick = () => dialog.close();
+  if (!dialog.open) dialog.showModal();
+  input.focus();
+}
 
 function renderVoteView() {
   const weekVotes = votes[CURRENT_WEEK] || {};
@@ -1671,7 +1744,6 @@ const MENU_LABELS = {
   "tagFilter": { label: "Style" },
   "dayAssign": { action: "Assign to a day…" },
   "moveMeal": { action: "Move to…" },
-  "addMeal": { action: "Add meal…" },
 };
 const CHECK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
@@ -1783,13 +1855,8 @@ function attachHandlers() {
       setTonightRecipe(fromKey, null);
     };
   });
-  document.querySelectorAll("[data-add-meal]").forEach(sel => {
-    sel.onchange = () => {
-      const dateKey = sel.dataset.addMeal;
-      const recipeId = sel.value;
-      sel.value = ""; // one-shot action, not a persistent field
-      if (recipeId) setTonightRecipe(dateKey, recipeId);
-    };
+  document.querySelectorAll("[data-add-meal]").forEach(btn => {
+    btn.onclick = () => openMealPicker(btn.dataset.addMeal);
   });
   document.querySelectorAll("[data-day-assign]").forEach(sel => {
     sel.onchange = () => {

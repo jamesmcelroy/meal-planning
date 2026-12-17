@@ -27,6 +27,7 @@ extension NSToolbarItem.Identifier {
     static let person = NSToolbarItem.Identifier("person")
     static let sort = NSToolbarItem.Identifier("sort")
     static let recipeMode = NSToolbarItem.Identifier("recipeMode")
+    static let anyList = NSToolbarItem.Identifier("anyList")
 }
 
 // MARK: - Sidebar (a native source list; the page says what goes in it)
@@ -698,6 +699,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var calendarSettings: CalendarSettingsController?
     var weekDays: [String] = []
     var lastEventsJSON = ""
+    let remindersOutbox = RemindersOutbox()
+    var anyListSheet: AnyListSheetController?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // For testing a local copy: launch with  -homeURL http://localhost:PORT/
@@ -711,7 +714,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         config.websiteDataStore = .default()   // keeps the family password and settings between launches
         let ucc = config.userContentController
         // Tells the page it's inside the Mac app, before any of its own scripts run.
-        ucc.addUserScript(WKUserScript(source: "document.documentElement.classList.add('in-mac-app'); window.FD_NATIVE = true;",
+        ucc.addUserScript(WKUserScript(source: "document.documentElement.classList.add('in-mac-app'); window.FD_NATIVE = true; window.FD_ANYLIST = true;",
                                        injectionTime: .atDocumentStart, forMainFrameOnly: true))
         #if DEBUG_LOCAL
         ucc.addUserScript(WKUserScript(source: "if (location.hostname === 'localhost') { localStorage.setItem('mealAppUnlocked','yes'); if (!localStorage.getItem('familyDinners.user')) localStorage.setItem('familyDinners.user','James'); }",
@@ -763,7 +766,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: Toolbar
     func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .views, .flexibleSpace, .recipeMode, .sort, .search, .person]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .views, .flexibleSpace, .recipeMode, .sort, .search, .anyList, .person]
     }
     func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(t)
@@ -826,6 +829,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item.showsIndicator = true
             item.isHidden = true
             sortItem = item
+            return item
+        case .anyList:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = "AnyList"
+            item.toolTip = "Add ingredients to AnyList"
+            item.image = NSImage(systemSymbolName: "cart.badge.plus", accessibilityDescription: "Add Ingredients to AnyList")
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(addToAnyList)
             return item
         case .person:
             personButton.bezelStyle = .toolbar
@@ -987,6 +999,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return menu
     }
     @objc func contextAction(_ sender: NSMenuItem) {
+        if let d = sender.representedObject as? [String: String], d["action"] == "anylist" { showAnyList(file: d["arg"]); return }
         guard let d = sender.representedObject as? [String: String],
               let data = try? JSONSerialization.data(withJSONObject: d),
               let json = String(data: data, encoding: .utf8) else { return }
@@ -1044,6 +1057,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         calendarSettings?.reload()
         calendarSettings?.showWindow(nil)
         calendarSettings?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: AnyList (through a Reminders list that AnyList imports from)
+    @objc func addToAnyList() { showAnyList(file: nil) }
+
+    func showAnyList(file: String?) {
+        guard currentUser != nil, onFamilyPage, anyListSheet == nil, window.attachedSheet == nil else { return }
+        webView.callAsyncJavaScript("return window.FamilyDinnersApp && FamilyDinnersApp.shoppingRecipes ? FamilyDinnersApp.shoppingRecipes(file) : null",
+                                    arguments: ["file": file ?? ""], in: nil, in: .page) { [weak self] result in
+            guard let self else { return }
+            guard case .success(let v) = result, let data = v as? [String: Any] else {
+                let a = NSAlert()
+                a.messageText = "Recipes aren't ready yet"
+                a.informativeText = "Reload the page (View › Reload) and try again."
+                a.beginSheetModal(for: self.window)
+                return
+            }
+            let s = AnyListSheetController(outbox: self.remindersOutbox, data: data)
+            s.onFinish = { [weak self] count, list in
+                guard let self else { return }
+                let a = NSAlert()
+                a.messageText = "Added \(count) \(count == 1 ? "item" : "items") to \u{201C}\(list)\u{201D}"
+                a.informativeText = "Open AnyList and it will offer to import them into your list."
+                DispatchQueue.main.async { a.beginSheetModal(for: self.window) }
+            }
+            self.anyListSheet = s
+            self.window.beginSheet(s.window!) { [weak self] _ in self?.anyListSheet = nil }
+        }
     }
 
     @objc func switchPerson() {
@@ -1225,6 +1266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item.state = (item.representedObject as? String) == currentSort ? .on : .off
             return currentUser != nil && currentView == "recipes" && onFamilyPage
         }
+        if item.action == #selector(addToAnyList) { return currentUser != nil && onFamilyPage && anyListSheet == nil }
         if item.action == #selector(showPeople) {
             item.title = people.title.isEmpty ? "People…" : "People in \(people.title)…"
             return currentUser != nil && people.canManage && onFamilyPage
@@ -1262,6 +1304,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         add("File", [
             item("Switch Person…", #selector(switchPerson), "p", [.command, .shift], mine: true),
             item("People…", #selector(showPeople), "p", [.command, .option], mine: true),
+            .separator(),
+            item("Add Ingredients to AnyList…", #selector(addToAnyList), "l", [.command, .shift], mine: true),
             .separator(),
             item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         add("Edit", [

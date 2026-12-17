@@ -25,7 +25,8 @@ import json, sys
 try: d = json.load(open(sys.argv[1]))
 except Exception: sys.exit()
 for x in d.get("result", {}).get("devices", []):
-    if x.get("hardwareProperties", {}).get("platform") == "iOS" and x.get("connectionProperties", {}).get("pairingState") == "paired":
+    h = x.get("hardwareProperties", {})
+    if h.get("platform") == "iOS" and h.get("reality") == "physical" and x.get("connectionProperties", {}).get("pairingState") == "paired":
         print(x["identifier"])
 ' "$LIST")
 [ -n "$DEVICES" ] || { echo "Built $APP. No iPhone found: plug one in, unlock it and tap Trust."; exit 0; }

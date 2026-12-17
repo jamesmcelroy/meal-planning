@@ -1,4 +1,4 @@
-# Family Dinners app — setup guide
+# McElroy Family Dinners app — setup guide
 
 This covers the handful of steps only you can do (they require your own Google login and your own GitHub account). Everything else is already built.
 

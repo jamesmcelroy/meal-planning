@@ -1,6 +1,6 @@
-# Family Dinners for Mac
+# McElroy Family Dinners for Mac
 
-A small native macOS app that opens the Family Dinners site
+A small native macOS app that opens the McElroy Family Dinners site
 (https://jamesmcelroy.github.io/meal-planning/) in its own window, with a
 native toolbar (Meal Plan / Vote / Recipes, recipe search, Switch Person),
 View › Appearance, and native menus. The site itself stays the source of
@@ -9,10 +9,10 @@ everything else, so site updates show up in the app automatically.
 ## Install the ready-made app
 1. Download **Family-Dinners-mac.zip** from the latest release:
    https://github.com/jamesmcelroy/meal-planning/releases/latest
-2. Unzip it and drag **Family Dinners.app** to Applications.
+2. Unzip it and drag **McElroy Family Dinners.app** to Applications.
 3. The first time, macOS blocks it because it isn't signed with an Apple
    developer ID. Open System Settings › Privacy & Security, scroll down and
-   click **Open Anyway** next to Family Dinners. You only do this once per Mac.
+   click **Open Anyway** next to McElroy Family Dinners. You only do this once per Mac.
 4. Enter the family password once; the app remembers it.
 
 ## Build it yourself
@@ -33,4 +33,4 @@ switchUser). The page reports `{view, user, search}` back through the
 `familyDinners` message handler. Phones and browsers are unaffected.
 
 To test against a local copy: build with `swiftc -D DEBUG_LOCAL ...` and launch
-with `open "Family Dinners.app" --args -homeURL http://localhost:PORT/`.
+with `open "McElroy Family Dinners.app" --args -homeURL http://localhost:PORT/`.

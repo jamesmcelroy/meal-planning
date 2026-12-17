@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<title>Family Dinners</title>
+<title>McElroy Family Dinners</title>
 <meta name="description" content="Rate recipes and vote on next week's dinners.">
 
 <!-- iOS Home Screen / PWA support -->
@@ -30,7 +30,7 @@
   }
   var saved = "system";
   try { saved = localStorage.getItem(THEME_KEY) || "system"; } catch(e) {}
-  // Inside the Family Dinners Mac app, the app's View › Appearance menu
+  // Inside the McElroy Family Dinners Mac app, the app's View › Appearance menu
   // decides light/dark, so the page just follows it.
   if (window.FD_NATIVE) saved = "system";
   apply(saved);
@@ -49,6 +49,7 @@
 </script>
 <meta name="color-scheme" content="light dark">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 
 <style>
   /*
@@ -139,12 +140,18 @@
     z-index:10;
   }
   nav.tabs button{
-    flex:1;padding:6px 4px;min-height:44px;font-size:11px;line-height:13px;letter-spacing:0.06px;color:var(--gray);
+    flex:1;padding:6px 4px;min-height:44px;font-size:12px;line-height:16px;letter-spacing:0;color:var(--gray);
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  } /* caption-2 */
-  nav.tabs button .ic{font-size:22px;line-height:1;filter:grayscale(1);opacity:0.7}
+  } /* caption-1, per HIG Foundations TabBar */
+  /* Tab icons: HIG Foundations' Phosphor icons (MIT, @phosphor-icons/core 2.1.1;
+     license in icons/PHOSPHOR-LICENSE.txt). Regular weight when not selected,
+     Fill weight when selected, colored by currentColor (gray / accent-blue). */
+  nav.tabs button .ic{display:block;width:24px;height:24px}
+  nav.tabs button .ic svg{display:block;width:24px;height:24px}
+  nav.tabs button .ic svg.ic-on{display:none}
+  nav.tabs button.active .ic svg.ic-on{display:block}
+  nav.tabs button.active .ic svg.ic-off{display:none}
   nav.tabs button.active{color:var(--accent-blue);font-weight:600}
-  nav.tabs button.active .ic{filter:none;opacity:1}
 
   /* ---------- Appearance: HIG Foundations SegmentedControl (ds-seg) ----------
      Copied from the design system's components/bundle.css. Light / Dark /
@@ -163,7 +170,7 @@
   /* Phones keep the header to the title and name; they follow the phone's
      own Light/Dark setting (System). */
   @media (max-width: 899px) { .theme-seg { display: none; } }
-  /* Family Dinners Mac app: the app sets html.in-mac-app before the page
+  /* McElroy Family Dinners Mac app: the app sets html.in-mac-app before the page
      loads and shows the tabs, search, appearance and Switch Person as
      native macOS controls, so the web versions are hidden there only. */
   html.in-mac-app header.top, html.in-mac-app nav.tabs, html.in-mac-app #recipeSearch { display: none !important; }
@@ -652,7 +659,7 @@
 <body>
 
 <div id="passwordGate">
-  <h2>Family Dinners</h2>
+  <h2>McElroy Family Dinners</h2>
   <p>Enter the family password to continue.</p>
   <form id="gateForm" autocomplete="on">
     <input type="password" id="gatePassword" name="password" autocomplete="current-password" placeholder="Password" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -718,7 +725,7 @@
 
 <div id="app" style="display:none">
   <header class="top">
-    <h1>Family Dinners</h1>
+    <h1>McElroy Family Dinners</h1>
     <div class="who">
       <div class="ds-seg theme-seg" role="group" aria-label="Appearance">
         <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
@@ -735,9 +742,9 @@
   <dialog id="pickerDialog" class="recipe-dialog picker-dialog" aria-labelledby="pickerDialogTitle"></dialog>
 
   <nav class="tabs">
-    <button data-view="tonight" class="active"><span class="ic">🍽️</span>Meal Plan</button>
-    <button data-view="vote"><span class="ic">🗳️</span>Vote</button>
-    <button data-view="recipes"><span class="ic">📖</span>Recipes</button>
+    <button data-view="tonight" class="active"><span class="ic" aria-hidden="true"><svg class="ic-off" viewBox="0 0 256 256" fill="currentColor"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-68-76a12,12,0,1,1-12-12A12,12,0,0,1,140,132Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,132ZM96,172a12,12,0,1,1-12-12A12,12,0,0,1,96,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,140,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,172Z"/></svg><svg class="ic-on" viewBox="0 0 256 256" fill="currentColor"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM84,184a12,12,0,1,1,12-12A12,12,0,0,1,84,184Zm44,0a12,12,0,1,1,12-12A12,12,0,0,1,128,184Zm0-40a12,12,0,1,1,12-12A12,12,0,0,1,128,144Zm44,40a12,12,0,1,1,12-12A12,12,0,0,1,172,184Zm0-40a12,12,0,1,1,12-12A12,12,0,0,1,172,144Zm36-64H48V48H72v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24Z"/></svg></span>Meal Plan</button>
+    <button data-view="vote"><span class="ic" aria-hidden="true"><svg class="ic-off" viewBox="0 0 256 256" fill="currentColor"><path d="M234,80.12A24,24,0,0,0,216,72H160V56a40,40,0,0,0-40-40,8,8,0,0,0-7.16,4.42L75.06,96H32a16,16,0,0,0-16,16v88a16,16,0,0,0,16,16H204a24,24,0,0,0,23.82-21l12-96A24,24,0,0,0,234,80.12ZM32,112H72v88H32ZM223.94,97l-12,96a8,8,0,0,1-7.94,7H88V105.89l36.71-73.43A24,24,0,0,1,144,56V80a8,8,0,0,0,8,8h64a8,8,0,0,1,7.94,9Z"/></svg><svg class="ic-on" viewBox="0 0 256 256" fill="currentColor"><path d="M234,80.12A24,24,0,0,0,216,72H160V56a40,40,0,0,0-40-40,8,8,0,0,0-7.16,4.42L75.06,96H32a16,16,0,0,0-16,16v88a16,16,0,0,0,16,16H204a24,24,0,0,0,23.82-21l12-96A24,24,0,0,0,234,80.12ZM32,112H72v88H32Z"/></svg></span>Vote</button>
+    <button data-view="recipes"><span class="ic" aria-hidden="true"><svg class="ic-off" viewBox="0 0 256 256" fill="currentColor"><path d="M232,48H160a40,40,0,0,0-32,16A40,40,0,0,0,96,48H24a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H96a24,24,0,0,1,24,24,8,8,0,0,0,16,0,24,24,0,0,1,24-24h72a8,8,0,0,0,8-8V56A8,8,0,0,0,232,48ZM96,192H32V64H96a24,24,0,0,1,24,24V200A39.81,39.81,0,0,0,96,192Zm128,0H160a39.81,39.81,0,0,0-24,8V88a24,24,0,0,1,24-24h64ZM160,88h40a8,8,0,0,1,0,16H160a8,8,0,0,1,0-16Zm48,40a8,8,0,0,1-8,8H160a8,8,0,0,1,0-16h40A8,8,0,0,1,208,128Zm0,32a8,8,0,0,1-8,8H160a8,8,0,0,1,0-16h40A8,8,0,0,1,208,160Z"/></svg><svg class="ic-on" viewBox="0 0 256 256" fill="currentColor"><path d="M232,48H168a32,32,0,0,0-32,32v87.73a8.17,8.17,0,0,1-7.47,8.25,8,8,0,0,1-8.53-8V80A32,32,0,0,0,88,48H24a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H96a24,24,0,0,1,24,23.94,7.9,7.9,0,0,0,5.12,7.55A8,8,0,0,0,136,232a24,24,0,0,1,24-24h72a8,8,0,0,0,8-8V56A8,8,0,0,0,232,48ZM208,168H168.27a8.17,8.17,0,0,1-8.25-7.47,8,8,0,0,1,8-8.53h39.73a8.17,8.17,0,0,1,8.25,7.47A8,8,0,0,1,208,168Zm0-32H168.27a8.17,8.17,0,0,1-8.25-7.47,8,8,0,0,1,8-8.53h39.73a8.17,8.17,0,0,1,8.25,7.47A8,8,0,0,1,208,136Zm0-32H168.27A8.17,8.17,0,0,1,160,96.53,8,8,0,0,1,168,88h39.73A8.17,8.17,0,0,1,216,95.47,8,8,0,0,1,208,104Z"/></svg></span>Recipes</button>
   </nav>
 </div>
 
@@ -2463,7 +2470,7 @@ function macRestoreState(main, s) {
   }
 }
 
-// ---------- Family Dinners Mac app bridge ----------
+// ---------- McElroy Family Dinners Mac app bridge ----------
 // Only does anything inside the Mac app, which shows the tabs, recipe
 // search and Switch Person as native controls and calls these functions.
 function notifyMacApp() {

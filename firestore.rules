@@ -11,8 +11,8 @@ rules_version = '2';
 //   GMP:            gmp@family-dinners-d940f.firebaseapp.com, data under households/gmp
 //
 // What's shared: the recipes added in either app (sharedRecipes), and each
-// household can read (not change) the other's votes. Everything else (ratings,
-// menu, Up next, removed recipes) belongs to one household.
+// household can read (not change) the other's votes, ratings and notes.
+// Everything else (menu, Up next, removed recipes) belongs to one household.
 //
 // The rules still can't tell which PERSON in a household is using the app
 // (the name picker isn't a login), so "only James / only Gage sets the menu"
@@ -42,7 +42,7 @@ service cloud.firestore {
     // ---------- Family Dinners (top level) ----------
 
     match /ratings/{recipeId} {
-      allow read: if isFamily();
+      allow read: if isEither();   // GMP shows the family's ratings and notes too
       allow write: if isFamily() && request.resource.data.keys().hasOnly(['people']);
     }
 
@@ -71,7 +71,7 @@ service cloud.firestore {
     // ---------- GMP (households/gmp) ----------
 
     match /households/gmp/ratings/{recipeId} {
-      allow read: if isGmp();
+      allow read: if isEither();   // Family Dinners shows GMP's ratings and notes too
       allow write: if isGmp() && request.resource.data.keys().hasOnly(['people']);
     }
 

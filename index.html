@@ -379,6 +379,7 @@ window.HOUSEHOLD = (function(){
   .per-person{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
   .chip{font-size:13px;line-height:18px;letter-spacing:-0.08px;background:var(--fill-quaternary);border-radius:9999px;padding:4px 10px;color:var(--label-secondary)} /* footnote, radius-full */
   .chip strong{color:var(--label);font-weight:600}
+  .chip-other{background:none;box-shadow:inset 0 0 0 1px var(--fill-quaternary)} /* the other household's rating */
   textarea.comment{
     width:100%;border:none;border-radius:10px;padding:10px 12px;font-size:15px;line-height:20px;letter-spacing:-0.24px;
     min-height:56px;resize:vertical;background:var(--surface-secondary);color:var(--label);
@@ -876,6 +877,7 @@ async function initFirebase() {
           listenToOverrides();
           listenToSharedRecipes();
           listenToOtherVotes();
+          listenToOtherRatings();
         }
       } else if (user) {
         // Signed in to the other household's account (shouldn't happen,
@@ -899,6 +901,7 @@ let recipesIndex = [];       // recipes.json + recipes added in either app
 let baseRecipesIndex = [];   // from recipes.json
 let sharedRecipes = {};      // id -> recipe added in either app (sharedRecipes collection)
 let otherVotes = {};         // weekKey -> { recipeId: [personNames] } from the other household (read-only)
+let otherRatings = {};       // recipeId -> { personName: {stars, comment} } from the other household (read-only)
 let recipeDetails = {};      // file -> parsed recipe object
 let ratings = {};            // recipeId -> { personName: {stars, comment} }
 let votes = {};              // weekKey -> { recipeId: [personNames] }
@@ -1126,6 +1129,26 @@ function listenToOtherVotes() {
     snap.forEach(docSnap => { otherVotes[docSnap.id] = docSnap.data(); });
     render();
   }, (err) => console.error("other household votes listener error", err));
+}
+
+function listenToOtherRatings() {
+  if (!db) return;
+  fb.onSnapshot(fb.collection(db, ...HOUSEHOLD.other.dbPath, "ratings"), (snap) => {
+    otherRatings = {};
+    snap.forEach(docSnap => { otherRatings[docSnap.id] = docSnap.data().people || {}; });
+    render();
+  }, (err) => console.error("other household ratings listener error", err));
+}
+
+// The other household's average, shown next to this one's. "Highest rated"
+// sorting and the rest of the app use only this household's own ratings.
+function otherAvgStars(recipeId) {
+  const vals = Object.values(otherRatings[recipeId] || {}).map(p => p.stars).filter(v => typeof v === "number");
+  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+}
+function otherAvgLabel(recipeId) {
+  const avg = otherAvgStars(recipeId);
+  return avg ? `${HOUSEHOLD.other.title}: ★ ${avg.toFixed(1)}` : "";
 }
 
 async function addSharedRecipe(data) {
@@ -1405,13 +1428,21 @@ function ratingWidgetHtml(id, recipe, opts = {}) {
   const chips = FAMILY_MEMBERS.map(name => {
     const s = people[name]?.stars;
     return `<span class="chip">${name}: <strong>${s ? '★'.repeat(s) : '—'}</strong></span>`;
-  }).join("");
+  }).join("") + Object.entries(otherRatings[id] || {})
+    .filter(([, v]) => v.stars)
+    .map(([name, v]) => `<span class="chip chip-other">${escapeHtml(name)} (${escapeHtml(HOUSEHOLD.other.title)}): <strong>${'★'.repeat(v.stars)}</strong></span>`)
+    .join("");
+  const otherTag = ` (${escapeHtml(HOUSEHOLD.other.title)})`;
   const comments = Object.entries(people)
     .filter(([, v]) => v.comment)
     .map(([name, v]) => `<div class="comment-item"><b>${name}:</b> ${escapeHtml(v.comment)}</div>`)
+    .concat(Object.entries(otherRatings[id] || {})
+      .filter(([, v]) => v.comment)
+      .map(([name, v]) => `<div class="comment-item comment-other"><b>${escapeHtml(name)}${otherTag}:</b> ${escapeHtml(v.comment)}</div>`))
     .join("");
   const expanded = expandedScaleLegends.has(id);
-  const noteCount = Object.values(people).filter(v => v.comment).length;
+  const noteCount = Object.values(people).filter(v => v.comment).length
+    + Object.values(otherRatings[id] || {}).filter(v => v.comment).length;
   const notesOpen = !opts.collapsibleNotes || expandedNotes.has(id);
   const notesHtml = notesOpen
     ? `${opts.collapsibleNotes ? `<button class="scale-toggle notes-toggle" data-notes-toggle="${id}">Hide notes</button>` : ""}
@@ -1600,7 +1631,7 @@ function voteCardHtml(entry, weekVotes, untested) {
     <div class="card vote-card">
       <div class="info">
         <h3><button type="button" class="card-title-link" data-open-recipe="${escapeHtml(entry.file)}" aria-haspopup="dialog" aria-label="${escapeHtml(recipe.name)}, view recipe">${escapeHtml(recipe.name)}<span class="chev" aria-hidden="true">›</span></button></h3>
-        <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${ratingLabel}</span>${otherCount ? `<span class="vote-other">${escapeHtml(HOUSEHOLD.other.title)}: ${otherCount} ${otherCount === 1 ? "vote" : "votes"}</span>` : ""}</div>
+        <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${ratingLabel}</span>${otherAvgLabel(id) ? `<span class="vote-other">${escapeHtml(otherAvgLabel(id))}</span>` : ""}${otherCount ? `<span class="vote-other">${escapeHtml(HOUSEHOLD.other.title)}: ${otherCount} ${otherCount === 1 ? "vote" : "votes"}</span>` : ""}</div>
       </div>
       <div class="vote-count">
         <button class="vote-btn ${iVoted ? "voted" : ""}" data-vote="${id}" aria-pressed="${iVoted}" aria-label="Vote for ${escapeHtml(recipe.name)}, ${count} vote${count === 1 ? "" : "s"}">${iVoted ? "✓" : "+"}</button>
@@ -1667,7 +1698,7 @@ function openRecipe(file, { withVote = false } = {}) {
   const mins = iso8601ToMinutes(recipe.totalTime);
   const yieldText = Array.isArray(recipe.recipeYield) ? recipe.recipeYield[0] : recipe.recipeYield;
   const avg = avgStars(id);
-  const meta = [mins ? `${mins} min` : "", yieldText ? escapeHtml(String(yieldText)) : "", avg ? `★ ${avg.toFixed(1)}` : ""].filter(Boolean);
+  const meta = [mins ? `${mins} min` : "", yieldText ? escapeHtml(String(yieldText)) : "", avg ? `★ ${avg.toFixed(1)}` : "", escapeHtml(otherAvgLabel(id))].filter(Boolean);
   const ingredients = recipe.recipeIngredient || [];
   dialog.innerHTML = `
     <div class="rd-head">

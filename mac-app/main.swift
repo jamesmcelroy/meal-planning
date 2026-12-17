@@ -241,6 +241,196 @@ final class RecipeWindowController: NSWindowController, NSWindowDelegate, WKNavi
     }
 }
 
+// People in the household, as a native sheet: a table of names with a
+// "Sets Menu" checkbox, and + / − buttons under it, like System Settings lists.
+// Changes go to the page (FamilyDinnersApp.peopleAction), which saves them;
+// the page then sends the new lists back and the table updates.
+struct PeopleState {
+    var title = "", owner = "", members: [String] = [], menuSetters: [String] = []
+    var canManage = false, isOwner = false
+    init() {}
+    init(_ d: [String: Any]) {
+        title = d["title"] as? String ?? ""; owner = d["owner"] as? String ?? ""
+        members = d["members"] as? [String] ?? []; menuSetters = d["menuSetters"] as? [String] ?? []
+        canManage = d["canManage"] as? Bool ?? false; isOwner = d["isOwner"] as? Bool ?? false
+    }
+}
+
+final class PeopleSheetController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
+    var state = PeopleState()
+    var me: String?
+    let table = NSTableView()
+    let addRemove = NSSegmentedControl()
+    let titleLabel = NSTextField(labelWithString: "")
+    let infoLabel = NSTextField(wrappingLabelWithString: "")
+    let progress = NSProgressIndicator()
+    /// op ("add" | "remove" | "setMenu"), name, on → error message or "" when saved.
+    var perform: ((String, String, Bool, @escaping (String) -> Void) -> Void)?
+
+    init() {
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
+        super.init(window: w)
+        let v = NSView()
+        w.contentView = v
+
+        titleLabel.font = .boldSystemFont(ofSize: 13)
+        infoLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        infoLabel.textColor = .secondaryLabelColor
+
+        let nameCol = NSTableColumn(identifier: .init("name")); nameCol.title = "Name"; nameCol.width = 260
+        let menuCol = NSTableColumn(identifier: .init("menu")); menuCol.title = "Sets Menu"; menuCol.width = 90
+        table.addTableColumn(nameCol); table.addTableColumn(menuCol)
+        table.dataSource = self; table.delegate = self
+        table.usesAlternatingRowBackgroundColors = true
+        table.style = .inset
+        table.rowHeight = 24
+        table.allowsEmptySelection = true
+        table.target = self
+        let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
+
+        addRemove.segmentStyle = .smallSquare
+        addRemove.trackingMode = .momentary
+        addRemove.segmentCount = 2
+        addRemove.setImage(NSImage(systemSymbolName: "plus", accessibilityDescription: "Add a person"), forSegment: 0)
+        addRemove.setImage(NSImage(systemSymbolName: "minus", accessibilityDescription: "Remove the selected person"), forSegment: 1)
+        addRemove.setToolTip("Add a person", forSegment: 0)
+        addRemove.setToolTip("Remove the selected person", forSegment: 1)
+        addRemove.setWidth(24, forSegment: 0); addRemove.setWidth(24, forSegment: 1)
+        addRemove.target = self; addRemove.action = #selector(addRemoveClicked)
+
+        progress.style = .spinning; progress.controlSize = .small; progress.isDisplayedWhenStopped = false
+
+        let done = NSButton(title: "Done", target: self, action: #selector(doneClicked))
+        done.keyEquivalent = "\r"; done.bezelStyle = .rounded
+
+        for x in [titleLabel, infoLabel, scroll, addRemove, progress, done] as [NSView] { x.translatesAutoresizingMaskIntoConstraints = false; v.addSubview(x) }
+        NSLayoutConstraint.activate([
+            titleLabel.topAnchor.constraint(equalTo: v.topAnchor, constant: 20),
+            titleLabel.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 20),
+            titleLabel.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -20),
+            infoLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
+            infoLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            infoLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: infoLabel.bottomAnchor, constant: 12),
+            scroll.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 200),
+            addRemove.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: -1),
+            addRemove.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            progress.centerYAnchor.constraint(equalTo: addRemove.centerYAnchor),
+            progress.leadingAnchor.constraint(equalTo: addRemove.trailingAnchor, constant: 10),
+            done.topAnchor.constraint(equalTo: addRemove.bottomAnchor, constant: 16),
+            done.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+            done.bottomAnchor.constraint(equalTo: v.bottomAnchor, constant: -20),
+            done.widthAnchor.constraint(greaterThanOrEqualToConstant: 80),
+        ])
+        NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged), name: NSTableView.selectionDidChangeNotification, object: table)
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func update(_ s: PeopleState, me: String?) {
+        let selected = table.selectedRow >= 0 && table.selectedRow < state.members.count ? state.members[table.selectedRow] : nil
+        state = s; self.me = me
+        titleLabel.stringValue = "People in \(s.title)"
+        infoLabel.stringValue = (s.isOwner ? "Choose who else can set the menu. " : "Only \(s.owner) can choose who sets the menu. ")
+            + "Removing someone keeps their ratings, notes and past votes. To move someone to another app, remove them here and add them there; their ratings and notes come with them."
+        table.reloadData()
+        if let selected, let i = s.members.firstIndex(of: selected) { table.selectRowIndexes([i], byExtendingSelection: false) }
+        selectionChanged()
+    }
+
+    func canRemove(_ name: String) -> Bool { state.canManage && name != state.owner && name != me }
+
+    @objc func selectionChanged() {
+        let r = table.selectedRow
+        addRemove.setEnabled(state.canManage && state.members.count < 12, forSegment: 0)
+        addRemove.setEnabled(r >= 0 && r < state.members.count && canRemove(state.members[r]), forSegment: 1)
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { state.members.count }
+
+    func tableView(_ tableView: NSTableView, viewFor col: NSTableColumn?, row: Int) -> NSView? {
+        let name = state.members[row]
+        if col?.identifier.rawValue == "menu" {
+            let b = NSButton(checkboxWithTitle: "", target: self, action: #selector(menuToggled(_:)))
+            b.state = state.menuSetters.contains(name) ? .on : .off
+            b.isEnabled = state.isOwner && name != state.owner
+            b.tag = row
+            b.setAccessibilityLabel("\(name) sets the menu")
+            let cell = NSView(); b.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(b)
+            NSLayoutConstraint.activate([b.centerXAnchor.constraint(equalTo: cell.centerXAnchor), b.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+            return cell
+        }
+        var tags: [String] = []
+        if name == state.owner { tags.append("Owner") }
+        if name == me { tags.append("You") }
+        let t = NSTextField(labelWithString: name)
+        let cell = NSTableCellView(); cell.textField = t
+        let tagLabel = NSTextField(labelWithString: tags.joined(separator: " · "))
+        tagLabel.textColor = .secondaryLabelColor; tagLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        for x in [t, tagLabel] { x.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(x) }
+        NSLayoutConstraint.activate([
+            t.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4), t.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            tagLabel.leadingAnchor.constraint(equalTo: t.trailingAnchor, constant: 8), tagLabel.firstBaselineAnchor.constraint(equalTo: t.firstBaselineAnchor),
+        ])
+        return cell
+    }
+
+    func run(_ op: String, _ name: String, _ on: Bool) {
+        progress.startAnimation(nil)
+        perform?(op, name, on) { [weak self] err in
+            guard let self else { return }
+            self.progress.stopAnimation(nil)
+            if !err.isEmpty { self.showError(err) }
+        }
+    }
+    func showError(_ msg: String) {
+        guard let w = window else { return }
+        let a = NSAlert(); a.messageText = msg; a.addButton(withTitle: "OK")
+        a.beginSheetModal(for: w) { [weak self] _ in self?.table.reloadData() }
+    }
+
+    @objc func menuToggled(_ b: NSButton) {
+        guard b.tag < state.members.count else { return }
+        run("setMenu", state.members[b.tag], b.state == .on)
+    }
+
+    @objc func addRemoveClicked() {
+        guard let w = window else { return }
+        if addRemove.selectedSegment == 0 {
+            let a = NSAlert()
+            a.messageText = "Add a person to \(state.title)"
+            a.informativeText = "They'll appear in the name picker, and in the vote and ratings."
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+            field.placeholderString = "Name"
+            field.isBezeled = true; field.bezelStyle = .roundedBezel
+            a.accessoryView = field
+            a.addButton(withTitle: "Add"); a.addButton(withTitle: "Cancel")
+            a.window.initialFirstResponder = field
+            a.beginSheetModal(for: w) { [weak self] r in
+                if r == .alertFirstButtonReturn { self?.run("add", field.stringValue, true) }
+            }
+        } else {
+            let r = table.selectedRow
+            guard r >= 0 && r < state.members.count else { return }
+            let name = state.members[r]
+            let a = NSAlert()
+            a.messageText = "Remove \(name) from \(state.title)?"
+            a.informativeText = "Their ratings and notes stay."
+            a.addButton(withTitle: "Remove"); a.addButton(withTitle: "Cancel")
+            a.buttons[0].hasDestructiveAction = true
+            a.beginSheetModal(for: w) { [weak self] resp in
+                if resp == .alertFirstButtonReturn { self?.run("remove", name, false) }
+            }
+        }
+    }
+
+    @objc func doneClicked() {
+        guard let w = window else { return }
+        w.sheetParent?.endSheet(w)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
                          WKScriptMessageHandler, NSToolbarDelegate, NSSearchFieldDelegate {
     var window: NSWindow!
@@ -264,6 +454,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var modeItem: NSToolbarItem?
     var currentRecipeMode = "list"
     var recipeWindows: [String: RecipeWindowController] = [:]
+    var people = PeopleState()
+    var peopleSheet: PeopleSheetController?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // For testing a local copy: launch with  -homeURL http://localhost:PORT/
@@ -397,8 +589,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             personButton.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: "Person")
             personButton.imagePosition = .imageLeading
             personButton.target = self
-            personButton.action = #selector(switchPerson)
-            personButton.toolTip = "Switch to another family member"
+            personButton.action = #selector(personClicked)
+            personButton.toolTip = "Switch person, or change who's in the family"
             let item = NSToolbarItem(itemIdentifier: id)
             item.label = "Person"
             item.view = personButton
@@ -435,6 +627,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         guard let body = message.body as? [String: Any] else { return }
         if body["type"] as? String == "menu" { showContextMenu(body); return }
         if body["type"] as? String == "openRecipe" { openRecipeWindow(body); return }
+        if body["type"] as? String == "openPeople" { showPeople(); return }
+        if let p = body["people"] as? [String: Any] {
+            people = PeopleState(p)
+            peopleSheet?.update(people, me: body["user"] as? String)
+        }
         if let m = body["recipeMode"] as? String { currentRecipeMode = m }
         currentView = body["view"] as? String ?? currentView
         currentUser = body["user"] as? String
@@ -557,6 +754,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         item.beginSearchInteraction()
         window.makeFirstResponder(item.searchField)
     }
+    // The person button opens a small native menu: switch person, and People.
+    @objc func personClicked() {
+        let m = NSMenu()
+        let sw = NSMenuItem(title: "Switch Person…", action: #selector(switchPerson), keyEquivalent: ""); sw.target = self
+        m.addItem(sw)
+        if people.canManage {
+            let p = NSMenuItem(title: "People in \(people.title)…", action: #selector(showPeople), keyEquivalent: ""); p.target = self
+            p.image = NSImage(systemSymbolName: "person.2", accessibilityDescription: nil)
+            m.addItem(p)
+        }
+        sw.image = NSImage(systemSymbolName: "arrow.left.arrow.right", accessibilityDescription: nil)
+        m.popUp(positioning: nil, at: NSPoint(x: 0, y: personButton.bounds.height + 4), in: personButton)
+    }
+
+    @objc func showPeople() {
+        guard currentUser != nil, people.canManage, onFamilyPage else { return }
+        if let s = peopleSheet, s.window?.sheetParent != nil { return }
+        let s = PeopleSheetController()
+        s.perform = { [weak self] op, name, on, done in
+            guard let self else { return }
+            self.webView.callAsyncJavaScript("return await window.FamilyDinnersApp.peopleAction(op, name, on)",
+                                             arguments: ["op": op, "name": name, "on": on], in: nil, in: .page) { result in
+                switch result {
+                case .success(let v): done(v as? String ?? "")
+                case .failure: done("Couldn't save that. Try again.")
+                }
+            }
+        }
+        s.update(people, me: currentUser)
+        peopleSheet = s
+        window.beginSheet(s.window!) { [weak self] _ in self?.peopleSheet = nil }
+    }
+
     @objc func switchPerson() {
         if onFamilyPage { callPage("window.FamilyDinnersApp && FamilyDinnersApp.switchUser()") }
     }
@@ -734,6 +964,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item.state = (item.representedObject as? String) == currentSort ? .on : .off
             return currentUser != nil && currentView == "recipes" && onFamilyPage
         }
+        if item.action == #selector(showPeople) {
+            item.title = people.title.isEmpty ? "People…" : "People in \(people.title)…"
+            return currentUser != nil && people.canManage && onFamilyPage
+        }
         if [#selector(showMealPlan), #selector(showVote), #selector(showRecipes), #selector(findRecipes), #selector(switchPerson)].contains(item.action) {
             return currentUser != nil
         }
@@ -764,6 +998,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item("Quit \(appName)", #selector(NSApplication.terminate(_:)), "q")])
         add("File", [
             item("Switch Person…", #selector(switchPerson), "p", [.command, .shift], mine: true),
+            item("People…", #selector(showPeople), "p", [.command, .option], mine: true),
             .separator(),
             item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         add("Edit", [

@@ -1350,6 +1350,7 @@ function applyMyPeople() {
     if (saved && FAMILY_MEMBERS.includes(saved)) { currentUser = saved; showApp(); }
   }
   if (document.getElementById("recipeDialog")?.open) renderPeopleDialog();
+  notifyMacApp(); // the Mac app's People sheet and menus follow these lists
 }
 // Ratings and notes belong to a person, not an app: personRatings holds one
 // entry per person per recipe, and every app reads and writes the same one.
@@ -1846,7 +1847,7 @@ function renderTonightView() {
       <div class="plan-col plan-col-side">
         ${section("plan-tonight", tonightHtml)}
         ${section("plan-recent", recentHtml)}
-        ${isMenuOwner() ? `<div class="plan-people"><button type="button" class="queue-btn" data-open-people>People in ${escapeHtml(HOUSEHOLD.title)}…</button></div>` : ""}
+        ${isMenuOwner() && !IN_MAC_APP ? `<div class="plan-people"><button type="button" class="queue-btn" data-open-people>People in ${escapeHtml(HOUSEHOLD.title)}…</button></div>` : ""}
       </div>
     </div>${IN_MAC_APP ? "</div>" : ""}`;
 }
@@ -2735,6 +2736,9 @@ document.getElementById("recipeDialog").addEventListener("close", () => { delete
 const PEOPLE_MAX = 12;
 function openPeople() {
   if (!currentUser || !isMenuOwner()) return;
+  // The Mac app shows People in a native sheet instead.
+  const macHandler = window.webkit?.messageHandlers?.familyDinners;
+  if (IN_MAC_APP && macHandler && !RECIPE_WINDOW_FILE) { macHandler.postMessage({ type: "openPeople" }); return; }
   const dialog = document.getElementById("recipeDialog");
   dialog.dataset.mode = "people";
   renderPeopleDialog();
@@ -3502,10 +3506,38 @@ function notifyMacApp() {
     handler.postMessage({
       view: activeView, user: currentUser, search: searchQuery, recipeMode: macRecipeMode,
       sidebar: split ? macSidebar() : [], scope: split ? macScope[activeView] : null, sort: activeSortBy,
+      people: { title: HOUSEHOLD.title, owner: APP_OWNER, members: FAMILY_MEMBERS, menuSetters: MENU_OWNERS,
+                canManage: !!(currentUser && isMenuOwner()), isOwner: currentUser === APP_OWNER },
     });
   } catch (e) {}
 }
+// The Mac app's People sheet changes people through this. It returns "" when
+// the change was saved, or a message to show.
+async function macPeopleAction(op, name, on) {
+  if (!currentUser || !isMenuOwner()) return `Only people who set the menu can change who's in ${HOUSEHOLD.title}.`;
+  name = String(name || "").trim().replace(/\s+/g, " ");
+  try {
+    if (op === "add") {
+      if (!name) return "Type a name first.";
+      if (!/^[\p{L}][\p{L} .'-]{0,29}$/u.test(name)) return "Use letters, spaces, periods, apostrophes or hyphens (30 at most).";
+      if (FAMILY_MEMBERS.some(n => n.toLowerCase() === name.toLowerCase())) return `${name} is already here.`;
+      if (FAMILY_MEMBERS.length >= PEOPLE_MAX) return `An app can have ${PEOPLE_MAX} people at most.`;
+      await savePeople([...FAMILY_MEMBERS, name], MENU_OWNERS);
+    } else if (op === "remove") {
+      if (name === APP_OWNER || name === currentUser) return `${name} can't be removed.`;
+      await savePeople(FAMILY_MEMBERS.filter(n => n !== name), MENU_OWNERS.filter(n => n !== name));
+    } else if (op === "setMenu") {
+      if (currentUser !== APP_OWNER) return `Only ${APP_OWNER} can choose who sets the menu.`;
+      await savePeople(FAMILY_MEMBERS, on ? [...MENU_OWNERS, name] : MENU_OWNERS.filter(n => n !== name));
+    }
+    return "";
+  } catch (e) {
+    console.error(e);
+    return e.message === "Not connected" ? "Not connected. Check your internet connection." : "Couldn't save that. Try again.";
+  }
+}
 window.FamilyDinnersApp = {
+  peopleAction: macPeopleAction,
   setView: (view) => { if (currentUser) selectView(view); },
   setSearch: (q) => {
     searchQuery = q || "";

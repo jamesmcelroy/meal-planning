@@ -128,6 +128,29 @@ service cloud.firestore {
       allow write: if isFamily() && validOverride();
     }
 
+    // Shopping list for the iPhone app and the Mac Shopping tab.
+    //   shopping/state   what's bought, staples put on the list, items set aside
+    //   shopping/pantry  items: what the family usually has (item key -> name);
+    //                    always: built-in staples kept on the list every time
+    //   regulars/{id}    everyday items to pick from
+    //   stores/{id}      stores, with their location for detecting where you are
+    //   aisles/{storeId} items: item key -> aisle; signs: aisle -> sign text
+    match /shopping/{docId} {
+      allow read, write: if isFamily() && docId in ['state', 'pantry'];
+    }
+
+    match /regulars/{itemId} {
+      allow read, write: if isFamily();
+    }
+
+    match /stores/{storeId} {
+      allow read, write: if isFamily();
+    }
+
+    match /aisles/{storeId} {
+      allow read, write: if isFamily();
+    }
+
     // ---------- Other households (households/gmp, households/bmp) ----------
 
     match /households/{h}/ratings/{recipeId} {

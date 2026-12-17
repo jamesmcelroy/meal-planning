@@ -12,16 +12,22 @@ rules_version = '2';
 //   GMP:            gmp@family-dinners-d940f.firebaseapp.com, data under households/gmp
 //   BMP:            bmp@family-dinners-d940f.firebaseapp.com, data under households/bmp
 //
-// What's shared: the recipes added in any app (sharedRecipes), and each
-// household can read (not change) the others' votes, ratings and notes.
-// Everything else (menu, Up next, removed recipes) belongs to one household.
+// What's shared: the recipes added in any app (sharedRecipes), and ratings and
+// notes, which belong to a PERSON (personRatings), so the same person sees the
+// same ratings in every app they're in. Each household can read the others'
+// votes and people lists. Everything else (menu, Up next, removed recipes,
+// people list) belongs to one household.
+//
+// The old per-household ratings collections are kept read-only as a backup
+// from before ratings were merged into personRatings (Dec 2026).
 //
 // The rules still can't tell which PERSON in a household is using the app
 // (the name picker isn't a login), so "only these people set the menu" is
 // enforced by the app, and here only as a check on what it sends.
 //
-// To add a household: add its id to households() and its menu setters to
-// menuSetters(), create its Firebase user, and publish.
+// To add a household: add its id to households(), its default people to
+// defaultPeople() and its owner to owners(), create its Firebase user, and
+// publish.
 //
 // To publish: Firebase console > Firestore Database > Rules, paste this whole
 // file, Publish.
@@ -32,8 +38,33 @@ service cloud.firestore {
     function households() {
       return ['gmp', 'bmp'];
     }
-    function menuSetters() {
-      return {'family': ['James'], 'gmp': ['Gage'], 'bmp': ['Bryce', 'Sydney']};
+    // Used until a household saves its list on the People screen.
+    function defaultPeople() {
+      return {
+        'family': {'members': ['James', 'Roisin', 'Colbie', 'Bryce', 'Gage'], 'menuSetters': ['James']},
+        'gmp':    {'members': ['Gage', 'Wald', 'Meghan'], 'menuSetters': ['Gage']},
+        'bmp':    {'members': ['Bryce', 'Sydney'], 'menuSetters': ['Bryce', 'Sydney']}
+      };
+    }
+    function owners() {
+      return {'family': 'James', 'gmp': 'Gage', 'bmp': 'Bryce'};
+    }
+    function peoplePath(h) {
+      return h == 'family'
+        ? /databases/$(database)/documents/settings/people
+        : /databases/$(database)/documents/households/$(h)/settings/people;
+    }
+    function peopleOf(h) {
+      return exists(peoplePath(h)) ? get(peoplePath(h)).data : defaultPeople()[h];
+    }
+    function validPeople(h) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['members', 'menuSetters', 'updatedBy', 'updatedAt'])
+          && d.members is list && d.menuSetters is list
+          && d.members.size() >= 1 && d.members.size() <= 12
+          && d.members.hasAll(d.menuSetters)
+          && owners()[h] in d.members
+          && owners()[h] in d.menuSetters;
     }
     function signedIn() {
       return request.auth != null && request.auth.token.email is string;
@@ -60,7 +91,7 @@ service cloud.firestore {
     }
     function validMenu(h) {
       return request.resource.data.keys().hasOnly(['recipeId', 'setBy', 'setAt'])
-          && request.resource.data.setBy in menuSetters()[h];
+          && request.resource.data.setBy in peopleOf(h).menuSetters;
     }
     function validOverride() {
       return request.resource.data.keys().hasOnly(['removed', 'removedBy', 'removedAt']);
@@ -69,8 +100,13 @@ service cloud.firestore {
     // ---------- Family Dinners (top level) ----------
 
     match /ratings/{recipeId} {
-      allow read: if isAnyone();   // the other apps show the family's ratings and notes too
-      allow write: if isFamily() && request.resource.data.keys().hasOnly(['people']);
+      allow read: if isAnyone();   // backup from before personRatings
+      allow write: if false;
+    }
+
+    match /settings/people {
+      allow read: if isAnyone();
+      allow write: if isFamily() && validPeople('family');
     }
 
     match /votes/{weekKey} {
@@ -95,8 +131,13 @@ service cloud.firestore {
     // ---------- Other households (households/gmp, households/bmp) ----------
 
     match /households/{h}/ratings/{recipeId} {
-      allow read: if h in households() && isAnyone();   // every app shows every household's ratings
-      allow write: if isHousehold(h) && request.resource.data.keys().hasOnly(['people']);
+      allow read: if h in households() && isAnyone();   // backup from before personRatings
+      allow write: if false;
+    }
+
+    match /households/{h}/settings/people {
+      allow read: if h in households() && isAnyone();
+      allow write: if isHousehold(h) && validPeople(h);
     }
 
     match /households/{h}/votes/{weekKey} {
@@ -132,6 +173,29 @@ service cloud.firestore {
                     && request.resource.data.name.size() <= 120
                     && request.resource.data.household == myHousehold();
       allow delete: if isAnyone() && resource.data.household == myHousehold();
+    }
+
+    // Ratings and notes, one entry per person per recipe, shared by every
+    // app. An app can change only the entries of people on its own list.
+    // Until settings/ratingsMerged exists, the family account may also write
+    // anyone's entry, for the one-time merge of the old ratings.
+    match /personRatings/{recipeId} {
+      allow read: if isAnyone();
+      allow write: if isAnyone()
+                   && request.resource.data.keys().hasOnly(['people'])
+                   && request.resource.data.people is map
+                   && (changedPeople().hasOnly(peopleOf(myHousehold()).members)
+                       || (isFamily() && !exists(/databases/$(database)/documents/settings/ratingsMerged)));
+    }
+    function changedPeople() {
+      return resource == null
+        ? request.resource.data.people.keys()
+        : request.resource.data.people.diff(resource.data.people).affectedKeys();
+    }
+
+    match /settings/ratingsMerged {
+      allow read: if isAnyone();
+      allow create: if isFamily();
     }
 
     // Deny everything else by default.

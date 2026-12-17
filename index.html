@@ -30,19 +30,19 @@ window.HOUSEHOLD = (function(){
   var all = {
     family: {
       id: "family", title: "Family Dinners", gateText: "Enter the family password to continue.",
-      members: ["James", "Roisin", "Colbie", "Bryce", "Gage"], menuOwners: ["James"],
+      members: ["James", "Roisin", "Colbie", "Bryce", "Gage"], menuOwners: ["James"], owner: "James",
       email: "family@family-dinners-d940f.firebaseapp.com", dbPath: [],
       storagePrefix: "familyDinners."
     },
     gmp: {
       id: "gmp", title: "GMP", gateText: "Gage Meal Planner. Enter the GMP password to continue.",
-      members: ["Gage", "Wald", "Meghan"], menuOwners: ["Gage"],
+      members: ["Gage", "Wald", "Meghan"], menuOwners: ["Gage"], owner: "Gage",
       email: "gmp@family-dinners-d940f.firebaseapp.com", dbPath: ["households", "gmp"],
       storagePrefix: "gmp."
     },
     bmp: {
       id: "bmp", title: "BMP", gateText: "Bryce Meal Planner. Enter the BMP password to continue.",
-      members: ["Bryce", "Sydney"], menuOwners: ["Bryce", "Sydney"],
+      members: ["Bryce", "Sydney"], menuOwners: ["Bryce", "Sydney"], owner: "Bryce",
       email: "bmp@family-dinners-d940f.firebaseapp.com", dbPath: ["households", "bmp"],
       storagePrefix: "bmp."
     }
@@ -567,6 +567,18 @@ window.HOUSEHOLD = (function(){
     background:var(--surface-tertiary);color:var(--label);
   } /* 16px keeps iOS from zooming in on focus */
   .ar-form textarea{min-height:96px;resize:vertical}
+  .pp-list{list-style:none;margin:8px 0 0;padding:0}
+  .pp-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--separator, rgba(60,60,67,.18))}
+  .pp-name{flex:1;font-weight:600}
+  .pp-tag{font-size:12px;color:var(--label-secondary)}
+  .pp-menu{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--label-secondary);margin:0 !important}
+  .pp-menu input{width:auto !important;margin:0}
+  .pp-remove{background:none;border:0;color:var(--accent-red, #ff3b30);font:inherit;font-size:14px;cursor:pointer;padding:4px}
+  .pp-add{display:flex;gap:8px;margin-top:14px}
+  .pp-add input{flex:1}
+  .pp-add button{white-space:nowrap}
+  .people-btn{margin-left:8px}
+  .plan-people{margin:8px 0 0;text-align:right}
   .ar-form .ar-row{display:flex;gap:12px}
   .ar-form .ar-row > div{flex:1;min-width:0}
   .ar-form .ar-error{color:var(--accent-red);font-size:13px;line-height:18px;min-height:18px;margin-top:10px}
@@ -946,6 +958,7 @@ window.HOUSEHOLD = (function(){
       </div>
       <span id="whoLabel"></span>
       <button id="switchUser">Switch</button>
+      <button id="peopleBtn" class="people-btn" hidden>People</button>
     </div>
   </header>
 
@@ -962,8 +975,12 @@ window.HOUSEHOLD = (function(){
 
 <script type="module">
 const HOUSEHOLD = window.HOUSEHOLD;
-const FAMILY_MEMBERS = HOUSEHOLD.members;
-const MENU_OWNERS = HOUSEHOLD.menuOwners; // only these people can set what's cooking each night
+// People and who sets the menu start from the defaults above and are then
+// replaced by the household's settings/people document once it loads (the
+// People screen edits it). The owner always stays in both lists.
+let FAMILY_MEMBERS = HOUSEHOLD.members.slice();
+let MENU_OWNERS = HOUSEHOLD.menuOwners.slice(); // only these people can set what's cooking each night
+const APP_OWNER = HOUSEHOLD.owner;
 function isMenuOwner() { return MENU_OWNERS.indexOf(currentUser) !== -1; }
 const USER_STORAGE = HOUSEHOLD.storagePrefix + "user";
 if (HOUSEHOLD.id !== "family") document.querySelector("header.top h1").textContent = HOUSEHOLD.title;
@@ -1019,7 +1036,7 @@ async function initFirebase() {
           listenToOverrides();
           listenToSharedRecipes();
           listenToOtherVotes();
-          listenToOtherRatings();
+          listenToPeople();
         }
       } else if (user) {
         // Signed in to the other household's account (shouldn't happen,
@@ -1043,7 +1060,6 @@ let recipesIndex = [];       // recipes.json + recipes added in either app
 let baseRecipesIndex = [];   // from recipes.json
 let sharedRecipes = {};      // id -> recipe added in either app (sharedRecipes collection)
 let otherVotes = {};         // householdId -> weekKey -> { recipeId: [personNames] }, the other households' (read-only)
-let otherRatings = {};       // householdId -> recipeId -> { personName: {stars, comment} }, the other households' (read-only)
 let recipeDetails = {};      // file -> parsed recipe object
 let ratings = {};            // recipeId -> { personName: {stars, comment} }
 let votes = {};              // weekKey -> { recipeId: [personNames] }
@@ -1303,21 +1319,54 @@ function listenToOtherVotes() {
   });
 }
 
-function listenToOtherRatings() {
+// Who's in each household (settings/people). Every app reads every
+// household's list, so it can label other people's ratings with their app.
+let peopleByHousehold = {};  // householdId -> { members, menuSetters }
+function peopleRef(h) { return fb.doc(db, ...h.dbPath, "settings", "people"); }
+function listenToPeople() {
   if (!db) return;
-  HOUSEHOLD.others.forEach(o => {
-    fb.onSnapshot(fb.collection(db, ...o.dbPath, "ratings"), (snap) => {
-      const r = {};
-      snap.forEach(docSnap => { r[docSnap.id] = docSnap.data().people || {}; });
-      otherRatings[o.id] = r;
+  Object.values(HOUSEHOLD.all).forEach(h => {
+    fb.onSnapshot(peopleRef(h), (snap) => {
+      const d = snap.exists() ? snap.data() : null;
+      peopleByHousehold[h.id] = d && Array.isArray(d.members)
+        ? { members: d.members, menuSetters: d.menuSetters || [] }
+        : { members: h.members, menuSetters: h.menuOwners };
+      if (h.id === HOUSEHOLD.id) applyMyPeople();
       render();
-    }, (err) => console.error(`${o.id} ratings listener error`, err));
+    }, (err) => console.error(`${h.id} people listener error`, err));
   });
 }
+function applyMyPeople() {
+  const p = peopleByHousehold[HOUSEHOLD.id];
+  FAMILY_MEMBERS = p.members.includes(APP_OWNER) ? p.members.slice() : [APP_OWNER, ...p.members];
+  MENU_OWNERS = p.menuSetters.filter(n => FAMILY_MEMBERS.includes(n));
+  if (!MENU_OWNERS.includes(APP_OWNER)) MENU_OWNERS.unshift(APP_OWNER);
+  renderNamePicker();
+  const appShown = document.getElementById("app").style.display !== "none";
+  if (currentUser && !FAMILY_MEMBERS.includes(currentUser)) {
+    if (appShown) switchUser(); else currentUser = null;
+  } else if (!appShown) {
+    const saved = localStorage.getItem(USER_STORAGE);
+    if (saved && FAMILY_MEMBERS.includes(saved)) { currentUser = saved; showApp(); }
+  }
+  if (document.getElementById("recipeDialog")?.open) renderPeopleDialog();
+}
+// Ratings and notes belong to a person, not an app: personRatings holds one
+// entry per person per recipe, and every app reads and writes the same one.
+// A person's app is the first household whose list includes them.
+function householdOfPerson(name) {
+  if (FAMILY_MEMBERS.includes(name)) return HOUSEHOLD;
+  return HOUSEHOLD.others.find(o => (peopleByHousehold[o.id]?.members || o.members).includes(name)) || null;
+}
+function myRatings(recipeId) {
+  const out = {};
+  Object.entries(ratings[recipeId] || {}).forEach(([n, v]) => { if (FAMILY_MEMBERS.includes(n)) out[n] = v; });
+  return out;
+}
 
-// The other households' votes this week and star averages, shown next to
-// this one's. "Highest rated" sorting and the rest of the app use only this
-// household's own ratings.
+// The other households' votes this week, and other people's stars, shown next
+// to this household's. "Highest rated" sorting uses only this household's
+// current members.
 function otherVoteCounts(recipeId) {
   return HOUSEHOLD.others
     .map(o => ({ title: o.title, n: (((otherVotes[o.id] || {})[CURRENT_WEEK] || {})[recipeId] || []).length }))
@@ -1328,15 +1377,20 @@ function otherVotesText(recipeId, withWord = false) {
     .map(x => `${x.title}: ${x.n}${withWord ? (x.n === 1 ? " vote" : " votes") : ""}`).join(" · ");
 }
 function otherRatingEntries(recipeId) {
-  // [name, {stars, comment}, householdTitle] for everyone in the other households
-  return HOUSEHOLD.others.flatMap(o =>
-    Object.entries((otherRatings[o.id] || {})[recipeId] || {}).map(([name, v]) => [name, v, o.title]));
+  // [name, {stars, comment}, appTitle] for everyone who isn't in this household
+  return Object.entries(ratings[recipeId] || {})
+    .filter(([name]) => !FAMILY_MEMBERS.includes(name))
+    .map(([name, v]) => [name, v, householdOfPerson(name)?.title || ""]);
 }
 function otherAvgLabel(recipeId) {
-  return HOUSEHOLD.others.map(o => {
-    const vals = Object.values((otherRatings[o.id] || {})[recipeId] || {}).map(p => p.stars).filter(v => typeof v === "number");
-    return vals.length ? `${o.title}: ★ ${(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)}` : "";
-  }).filter(Boolean).join(" · ");
+  const groups = {};
+  otherRatingEntries(recipeId).forEach(([, v, title]) => {
+    if (typeof v.stars !== "number") return;
+    (groups[title || "Others"] = groups[title || "Others"] || []).push(v.stars);
+  });
+  return Object.entries(groups)
+    .map(([title, vals]) => `${title}: ★ ${(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)}`)
+    .join(" · ");
 }
 
 async function addSharedRecipe(data) {
@@ -1423,7 +1477,7 @@ function openAddRecipe() {
 // ---------- Firestore live sync ----------
 function listenToRatings() {
   if (!db) return;
-  fb.onSnapshot(col("ratings"), (snap) => {
+  fb.onSnapshot(fb.collection(db, "personRatings"), (snap) => {
     ratings = {};
     snap.forEach(docSnap => {
       ratings[docSnap.id] = docSnap.data().people || {};
@@ -1490,17 +1544,15 @@ async function setRating(recipeId, stars, comment) {
   if (!currentUser) return;
   if (!db) { alert("Not connected — ratings can't be saved right now. Check your internet connection."); return; }
   if (stars) ratedThisVisit.add(recipeId);
-  const ref = docRef("ratings", recipeId);
+  const ref = fb.doc(db, "personRatings", recipeId);
   const existing = ratings[recipeId] || {};
-  const updated = {
-    ...existing,
-    [currentUser]: {
-      stars: stars ?? (existing[currentUser]?.stars ?? null),
-      comment: comment !== undefined ? comment : (existing[currentUser]?.comment ?? ""),
-      updatedAt: new Date().toISOString()
-    }
+  const entry = {
+    stars: stars ?? (existing[currentUser]?.stars ?? null),
+    comment: comment !== undefined ? comment : (existing[currentUser]?.comment ?? ""),
+    updatedAt: new Date().toISOString(),
+    household: HOUSEHOLD.id
   };
-  await fb.setDoc(ref, { people: updated }, { merge: true });
+  await fb.setDoc(ref, { people: { [currentUser]: entry } }, { merge: true });
 }
 
 async function toggleVote(recipeId) {
@@ -1582,7 +1634,7 @@ function iso8601ToMinutes(iso) {
 }
 
 function avgStars(recipeId) {
-  const people = ratings[recipeId] || {};
+  const people = myRatings(recipeId);
   const vals = Object.values(people).map(p => p.stars).filter(v => typeof v === "number");
   if (!vals.length) return null;
   return vals.reduce((a,b)=>a+b,0) / vals.length;
@@ -1611,21 +1663,21 @@ function scaleLegendHtml() {
 }
 
 function ratingWidgetHtml(id, recipe, opts = {}) {
-  const people = ratings[id] || {};
+  const people = myRatings(id);
   const myComment = people[currentUser]?.comment || "";
   const chips = FAMILY_MEMBERS.map(name => {
     const s = people[name]?.stars;
-    return `<span class="chip">${name}: <strong>${s ? '★'.repeat(s) : '—'}</strong></span>`;
+    return `<span class="chip">${escapeHtml(name)}: <strong>${s ? '★'.repeat(s) : '—'}</strong></span>`;
   }).join("") + otherRatingEntries(id)
     .filter(([, v]) => v.stars)
-    .map(([name, v, from]) => `<span class="chip chip-other">${escapeHtml(name)} (${escapeHtml(from)}): <strong>${'★'.repeat(v.stars)}</strong></span>`)
+    .map(([name, v, from]) => `<span class="chip chip-other">${escapeHtml(name)}${from ? ` (${escapeHtml(from)})` : ""}: <strong>${'★'.repeat(v.stars)}</strong></span>`)
     .join("");
   const comments = Object.entries(people)
     .filter(([, v]) => v.comment)
-    .map(([name, v]) => `<div class="comment-item"><b>${name}:</b> ${escapeHtml(v.comment)}</div>`)
+    .map(([name, v]) => `<div class="comment-item"><b>${escapeHtml(name)}:</b> ${escapeHtml(v.comment)}</div>`)
     .concat(otherRatingEntries(id)
       .filter(([, v]) => v.comment)
-      .map(([name, v, from]) => `<div class="comment-item comment-other"><b>${escapeHtml(name)} (${escapeHtml(from)}):</b> ${escapeHtml(v.comment)}</div>`))
+      .map(([name, v, from]) => `<div class="comment-item comment-other"><b>${escapeHtml(name)}${from ? ` (${escapeHtml(from)})` : ""}:</b> ${escapeHtml(v.comment)}</div>`))
     .join("");
   const expanded = expandedScaleLegends.has(id);
   const noteCount = Object.values(people).filter(v => v.comment).length
@@ -1794,6 +1846,7 @@ function renderTonightView() {
       <div class="plan-col plan-col-side">
         ${section("plan-tonight", tonightHtml)}
         ${section("plan-recent", recentHtml)}
+        ${isMenuOwner() ? `<div class="plan-people"><button type="button" class="queue-btn" data-open-people>People in ${escapeHtml(HOUSEHOLD.title)}…</button></div>` : ""}
       </div>
     </div>${IN_MAC_APP ? "</div>" : ""}`;
 }
@@ -2332,6 +2385,7 @@ function escapeHtml(str) {
 
 function render() {
   if (!currentUser) return;
+  updatePeopleButton();
   // Choose and New were merged into Recipes (Dec 2026).
   if (activeView === "choose" || activeView === "new") activeView = "recipes";
   const main = document.getElementById("main");
@@ -2637,7 +2691,7 @@ function attachHandlers() {
 function renderNamePicker() {
   const list = document.getElementById("nameList");
   list.innerHTML = FAMILY_MEMBERS.map(name =>
-    `<button class="name-btn" data-name="${name}">${name}</button>`
+    `<button class="name-btn" data-name="${escapeHtml(name)}">${escapeHtml(name)}</button>`
   ).join("");
   list.querySelectorAll("button").forEach(btn => {
     btn.onclick = () => {
@@ -2654,6 +2708,10 @@ function showApp() {
   document.getElementById("whoLabel").textContent = currentUser;
   render();
 }
+function updatePeopleButton() {
+  const b = document.getElementById("peopleBtn");
+  if (b) b.hidden = !(currentUser && isMenuOwner());
+}
 
 function switchUser() {
   currentUser = null;
@@ -2663,6 +2721,82 @@ function switchUser() {
   notifyMacApp();
 }
 document.getElementById("switchUser").onclick = switchUser;
+document.getElementById("peopleBtn").onclick = () => openPeople();
+document.addEventListener("click", (ev) => { if (ev.target.closest("[data-open-people]")) openPeople(); });
+document.getElementById("recipeDialog").addEventListener("close", () => { delete document.getElementById("recipeDialog").dataset.mode; });
+
+// ---------- People screen ----------
+// Anyone who can set the menu can add or remove people. Only the app's owner
+// decides who else can set the menu. Removing someone keeps their ratings,
+// notes and past votes. To move someone, remove them here and add them in the
+// other app: ratings and notes belong to the person, so they come along.
+const PEOPLE_MAX = 12;
+function openPeople() {
+  if (!currentUser || !isMenuOwner()) return;
+  const dialog = document.getElementById("recipeDialog");
+  dialog.dataset.mode = "people";
+  renderPeopleDialog();
+  if (!dialog.open) dialog.showModal();
+}
+function renderPeopleDialog() {
+  const dialog = document.getElementById("recipeDialog");
+  if (dialog.dataset.mode !== "people") return;
+  const iAmOwner = currentUser === APP_OWNER;
+  const rows = FAMILY_MEMBERS.map(name => {
+    const isOwner = name === APP_OWNER, sets = MENU_OWNERS.includes(name);
+    return `<li class="pp-row">
+      <span class="pp-name">${escapeHtml(name)}${isOwner ? ' <span class="pp-tag">Owner</span>' : ""}${name === currentUser ? ' <span class="pp-tag">You</span>' : ""}</span>
+      <label class="pp-menu"><input type="checkbox" data-pp-menu="${escapeHtml(name)}" ${sets ? "checked" : ""} ${isOwner || !iAmOwner ? "disabled" : ""}> Sets menu</label>
+      ${isOwner || name === currentUser ? "" : `<button type="button" class="pp-remove" data-pp-remove="${escapeHtml(name)}">Remove</button>`}
+    </li>`;
+  }).join("");
+  dialog.innerHTML = `
+    <div class="rd-head">
+      <h2 id="recipeDialogTitle">People in ${escapeHtml(HOUSEHOLD.title)}</h2>
+      <button type="button" class="rd-close" data-close-recipe aria-label="Close">✕</button>
+    </div>
+    <form class="rd-body ar-form" id="peopleForm" novalidate>
+      <p class="rd-desc">${iAmOwner ? "You can choose who else sets the menu." : `Only ${escapeHtml(APP_OWNER)} can choose who sets the menu.`}
+        Removing someone keeps their ratings, notes and past votes. To move someone to another app, remove them here and add them there: their ratings and notes come with them.</p>
+      <ul class="pp-list">${rows}</ul>
+      <div class="pp-add">
+        <input id="ppName" name="name" maxlength="30" autocomplete="off" placeholder="Add a person" aria-label="Name of person to add">
+        <button type="submit" class="queue-btn">Add</button>
+      </div>
+      <div class="ar-error" id="ppError" role="alert"></div>
+    </form>`;
+  dialog.querySelector("[data-close-recipe]").onclick = () => { delete dialog.dataset.mode; dialog.close(); };
+  const err = dialog.querySelector("#ppError");
+  const fail = (e) => { err.textContent = e.message === "Not connected" ? "Not connected. Check your internet connection." : "Couldn't save that. Try again."; console.error(e); };
+  dialog.querySelectorAll("[data-pp-remove]").forEach(b => b.onclick = () => {
+    const name = b.dataset.ppRemove;
+    if (!confirm(`Remove ${name} from ${HOUSEHOLD.title}? Their ratings and notes stay.`)) return;
+    savePeople(FAMILY_MEMBERS.filter(n => n !== name), MENU_OWNERS.filter(n => n !== name)).catch(fail);
+  });
+  dialog.querySelectorAll("[data-pp-menu]").forEach(c => c.onchange = () => {
+    const name = c.dataset.ppMenu;
+    const setters = c.checked ? [...MENU_OWNERS, name] : MENU_OWNERS.filter(n => n !== name);
+    savePeople(FAMILY_MEMBERS, setters).catch(fail);
+  });
+  dialog.querySelector("#peopleForm").onsubmit = (ev) => {
+    ev.preventDefault();
+    const name = dialog.querySelector("#ppName").value.trim().replace(/\s+/g, " ");
+    err.textContent = "";
+    if (!name) { err.textContent = "Type a name first."; return; }
+    if (!/^[\p{L}][\p{L} .'-]{0,29}$/u.test(name)) { err.textContent = "Use letters, spaces, periods, apostrophes or hyphens (30 at most)."; return; }
+    if (FAMILY_MEMBERS.some(n => n.toLowerCase() === name.toLowerCase())) { err.textContent = `${name} is already here.`; return; }
+    if (FAMILY_MEMBERS.length >= PEOPLE_MAX) { err.textContent = `An app can have ${PEOPLE_MAX} people at most.`; return; }
+    savePeople([...FAMILY_MEMBERS, name], MENU_OWNERS).catch(fail);
+  };
+}
+async function savePeople(members, menuSetters) {
+  if (!db) throw new Error("Not connected");
+  if (!isMenuOwner()) return;
+  if (currentUser !== APP_OWNER) menuSetters = MENU_OWNERS.slice(); // only the owner changes who sets the menu
+  if (!members.includes(APP_OWNER)) members = [APP_OWNER, ...members];
+  menuSetters = [...new Set([APP_OWNER, ...menuSetters])].filter(n => members.includes(n));
+  await fb.setDoc(peopleRef(HOUSEHOLD), { members, menuSetters, updatedBy: currentUser, updatedAt: new Date().toISOString() });
+}
 
 function selectView(view) {
   activeView = view;
@@ -3377,6 +3511,7 @@ window.FamilyDinnersApp = {
     else render();
   },
   switchUser,
+  openPeople,
   refreshState: notifyMacApp,
   setScope: (scope) => {
     if (!currentUser || !(activeView in macScope)) return;

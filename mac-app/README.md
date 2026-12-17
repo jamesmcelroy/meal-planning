@@ -15,6 +15,18 @@ everything else, so site updates show up in the app automatically.
    click **Open Anyway** next to McElroy Family Dinners. You only do this once per Mac.
 4. Enter the family password once; the app remembers it.
 
+## Updates
+Changes to the site show up in the app by themselves. When a new version of
+the app itself comes out, the app says so when it opens. You can also choose
+**McElroy Family Dinners › Check for Updates…**. Click **Download**, quit the
+app, and drag the new copy into Applications to replace the old one. Then do
+step 3 above again.
+
+To publish an app update: raise `CFBundleShortVersionString` in Info.plist,
+run `./build.sh`, zip the app as Family-Dinners-mac.zip, and attach it to a
+GitHub release tagged `mac-app-vX.Y` (the version number). The app compares
+that tag with its own version.
+
 ## Build it yourself
 Needs the Xcode command-line tools (`xcode-select --install`).
 

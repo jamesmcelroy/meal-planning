@@ -270,6 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if let s = UserDefaults.standard.string(forKey: "homeURL"), let u = URL(string: s) { homeURL = u }
         applyAppearance(UserDefaults.standard.string(forKey: "appearance") ?? "system")
         buildMenu()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.checkForUpdates(userAsked: false) }
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()   // keeps the family password and settings between launches
@@ -656,6 +657,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc func zoomReset() { webView.pageZoom = 1.0 }
     @objc func openInBrowser() { NSWorkspace.shared.open(webView.url?.host == homeURL.host ? webView.url! : homeURL) }
 
+    // ---- Update check ----
+    // The site updates by itself; this only covers new versions of the app.
+    // It asks GitHub for the latest "mac-app-vX.Y" release and, when it's
+    // newer than this copy, offers to download it.
+    @objc func checkForUpdatesMenu() { checkForUpdates(userAsked: true) }
+
+    func checkForUpdates(userAsked: Bool) {
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        var req = URLRequest(url: URL(string: "https://api.github.com/repos/jamesmcelroy/meal-planning/releases?per_page=20")!)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            var latest: (version: String, page: URL, zip: URL?, notes: String)?
+            if let data, let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+                for r in list where (r["draft"] as? Bool) != true && (r["prerelease"] as? Bool) != true {
+                    guard let tag = r["tag_name"] as? String, tag.hasPrefix("mac-app-v"),
+                          let page = (r["html_url"] as? String).flatMap(URL.init(string:)) else { continue }
+                    let v = String(tag.dropFirst("mac-app-v".count))
+                    if latest == nil || Self.isNewer(v, than: latest!.version) {
+                        let zip = (r["assets"] as? [[String: Any]])?
+                            .first { ($0["name"] as? String)?.hasSuffix(".zip") == true }
+                            .flatMap { ($0["browser_download_url"] as? String).flatMap(URL.init(string:)) }
+                        latest = (v, page, zip, r["body"] as? String ?? "")
+                    }
+                }
+            }
+            DispatchQueue.main.async { self?.showUpdateResult(latest, current: current, userAsked: userAsked) }
+        }.resume()
+    }
+
+    static func isNewer(_ a: String, than b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
+            if p != q { return p > q }
+        }
+        return false
+    }
+
+    func showUpdateResult(_ latest: (version: String, page: URL, zip: URL?, notes: String)?, current: String, userAsked: Bool) {
+        let alert = NSAlert()
+        guard let latest else {
+            if userAsked { alert.messageText = "Couldn't check for updates"; alert.informativeText = "Check your internet connection and try again."; alert.runModal() }
+            return
+        }
+        guard Self.isNewer(latest.version, than: current) else {
+            if userAsked { alert.messageText = "You're up to date"; alert.informativeText = "\(appName) \(current) is the newest version."; alert.runModal() }
+            return
+        }
+        let skipKey = "skippedUpdateVersion"
+        if !userAsked && UserDefaults.standard.string(forKey: skipKey) == latest.version { return }
+        alert.messageText = "A new version of \(appName) is available"
+        var info = "Version \(latest.version) is ready (you have \(current))."
+        let notes = latest.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !notes.isEmpty { info += "\n\n" + String(notes.prefix(600)) }
+        info += "\n\nAfter it downloads, quit this app, then drag the new app into Applications and replace the old one. If your Mac says it can't be opened, go to System Settings > Privacy & Security and click Open Anyway."
+        alert.informativeText = info
+        alert.addButton(withTitle: "Download")
+        alert.addButton(withTitle: "Later")
+        if !userAsked { alert.addButton(withTitle: "Skip This Version") }
+        let r = alert.runModal()
+        if r == .alertFirstButtonReturn { NSWorkspace.shared.open(latest.zip ?? latest.page) }
+        else if r == .alertThirdButtonReturn { UserDefaults.standard.set(latest.version, forKey: skipKey) }
+    }
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(setAppearance(_:)) {
             item.state = (item.representedObject as? String) == (UserDefaults.standard.string(forKey: "appearance") ?? "system") ? .on : .off
@@ -689,6 +755,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
         add(appName, [
             item("About \(appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+            item("Check for Updates…", #selector(checkForUpdatesMenu), "", mine: true),
             .separator(),
             item("Hide \(appName)", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),

@@ -109,7 +109,8 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
     let sideTable = NSTableView()
     let itemTable = NSTableView()
     let titleLabel = NSTextField(labelWithString: "Shopping List")
-    let countLabel = NSTextField(labelWithString: "")
+    let countLabel = NSTextField(wrappingLabelWithString: "")
+    let includeSentButton = NSButton(title: "Include Sent Dinners Again", target: nil, action: nil)
     let emptyLabel = NSTextField(wrappingLabelWithString: "")
     let listLabel = NSTextField(labelWithString: "Send to:")
     let listPopup = NSPopUpButton()
@@ -166,7 +167,14 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         bar.edgeInsets = NSEdgeInsets(top: 10, left: 20, bottom: 12, right: 20)
         let barLine = NSBox(); barLine.boxType = .separator
 
-        let header = NSStackView(views: [titleLabel, countLabel])
+        countLabel.lineBreakMode = .byWordWrapping
+        countLabel.maximumNumberOfLines = 3
+        countLabel.preferredMaxLayoutWidth = 700
+        includeSentButton.target = self; includeSentButton.action = #selector(includeSent)
+        includeSentButton.bezelStyle = .push
+        includeSentButton.controlSize = .small
+        let header = NSStackView(views: [titleLabel, countLabel, includeSentButton])
+        header.setCustomSpacing(8, after: countLabel)
         header.orientation = .vertical; header.alignment = .leading; header.spacing = 2
         header.edgeInsets = NSEdgeInsets(top: 14, left: 24, bottom: 6, right: 20)
 
@@ -176,12 +184,14 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         for v in [sideEffect, sideScroll] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; side.addSubview(v) }
         let divider = NSBox(); divider.boxType = .separator
         for v in [side, divider, main] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+        // Every dinner on the Meal Plan is included, so there's no dinner picker.
+        side.isHidden = true; divider.isHidden = true
 
         NSLayoutConstraint.activate([
             side.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             side.topAnchor.constraint(equalTo: root.topAnchor),
             side.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            side.widthAnchor.constraint(equalToConstant: 250),
+            side.widthAnchor.constraint(equalToConstant: 0),
             divider.leadingAnchor.constraint(equalTo: side.trailingAnchor),
             divider.topAnchor.constraint(equalTo: root.topAnchor),
             divider.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -258,11 +268,10 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         }
         let week = recipes("week"), added = recipes("picked")
         let weekFiles = Set(week.map(\.0.file))
-        let upNext = recipes("upNext").filter { !weekFiles.contains($0.0.file) }
-        let extra = added.filter { r in !weekFiles.contains(r.0.file) && !upNext.contains { $0.0.file == r.0.file } }
+        let extra = added.filter { r in !weekFiles.contains(r.0.file) }
         choices = week.map { Choice(recipe: $0.0, detail: $0.1, section: "This Week", defaultOn: state.sent[$0.0.file] == nil) }
             + extra.map { Choice(recipe: $0.0, detail: "", section: "Added", defaultOn: true) }
-            + upNext.map { Choice(recipe: $0.0, detail: $0.1, section: "Up Next", defaultOn: false) }
+
         // Forget choices for recipes that have left the plan.
         let files = Set(choices.map(\.recipe.file))
         state.picks = state.picks.filter { files.contains($0.key) }
@@ -279,7 +288,8 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         rebuildItems()
     }
 
-    func isOn(_ c: Choice) -> Bool { !c.recipe.ingredients.isEmpty && (state.picks[c.recipe.file] ?? c.defaultOn) }
+    /// Every dinner on the Meal Plan (and any added from a right-click menu), except ones already sent.
+    func isOn(_ c: Choice) -> Bool { !c.recipe.ingredients.isEmpty && state.sent[c.recipe.file] == nil }
 
     func section(of item: ShoppingItem) -> Section { item.isStaple ? .staples : .toBuy }
 
@@ -306,12 +316,16 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         }
         if items.isEmpty { rows = [] }
         let toBuy = sendable.count
-        countLabel.stringValue = picked.isEmpty ? "No dinners chosen"
-            : "\(toBuy) \(toBuy == 1 ? "item" : "items") from \(picked.count) \(picked.count == 1 ? "dinner" : "dinners")"
+        let names = choices.filter(isOn).map { c in c.detail.isEmpty ? c.recipe.name : "\(c.recipe.name) (\(c.detail))" }
+        countLabel.stringValue = picked.isEmpty ? "" : "\(toBuy) \(toBuy == 1 ? "item" : "items") to buy for " + names.joined(separator: ", ")
+        countLabel.isHidden = picked.isEmpty
+        let sentCount = choices.filter { state.sent[$0.recipe.file] != nil }.count
+        includeSentButton.isHidden = sentCount == 0
         emptyLabel.isHidden = !items.isEmpty
         emptyLabel.stringValue = !loaded ? "Loading recipes…"
-            : choices.isEmpty ? "Plan some dinners on the Meal Plan, or right-click any recipe and choose Add to Shopping List."
-            : "Tick the dinners you're shopping for."
+            : choices.isEmpty ? "Plan some dinners on the Meal Plan and their ingredients will show up here."
+            : sentCount > 0 ? "Everything on the Meal Plan has been sent to AnyList. New dinners you plan will show up here."
+            : "The dinners on the Meal Plan don't list any ingredients."
         itemTable.reloadData()
         updateSendButton()
     }
@@ -603,6 +617,10 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         state.added.removeAll { $0 == f }; state.picks[f] = nil; state.save(); reload()
     }
 
+    @objc func includeSent() {
+        state.sent = [:]; state.save(); rebuildItems()
+    }
+
     @objc func listChanged() {
         if let c = listPopup.selectedItem?.representedObject as? EKCalendar { outbox.remember(c) }
         updateSendButton()
@@ -628,7 +646,7 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         // Start fresh: the dinners just sent stay listed but unticked.
         let f = DateFormatter(); f.dateFormat = "EEE h:mm a"
         let when = f.string(from: Date()).replacingOccurrences(of: ":00 ", with: " ")
-        for c in choices where isOn(c) { state.sent[c.recipe.file] = when; state.picks[c.recipe.file] = false }
+        for c in choices where isOn(c) { state.sent[c.recipe.file] = when }
         state.removed = []; state.staplesOn = []; state.titles = [:]
         state.save()
         view.window?.undoManager?.removeAllActions(withTarget: self)

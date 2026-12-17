@@ -17,7 +17,15 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns $ICONSET -o "$OUT/Contents/Resources/AppIcon.icns"
 xattr -cr "$OUT"
-codesign --force --deep -s - "$OUT"
+# Sign with a stable identity when this Mac has one, so macOS keeps the
+# calendar permission across updates. Developer ID (passes Gatekeeper with
+# notarization) > Apple Development > ad-hoc.
+IDS=$(security find-identity -v -p codesigning 2>/dev/null)
+SIGN=$(echo "$IDS" | grep '"Developer ID Application' | head -1 | awk '{print $2}')
+[ -z "$SIGN" ] && SIGN=$(echo "$IDS" | grep '"Apple Development' | head -1 | awk '{print $2}')
+[ -z "$SIGN" ] && SIGN="-"
+codesign --force --deep -s "$SIGN" "$OUT" || { xattr -cr "$OUT"; codesign --force --deep -s "$SIGN" "$OUT"; }
+echo "Signed with: $([ "$SIGN" = "-" ] && echo ad-hoc || echo "$IDS" | grep "$SIGN" | sed 's/.*"\(.*\)"/\1/' | cut -d'(' -f1)"
 rm -rf /Applications/"$APP"
 cp -R "$OUT" /Applications/
 echo "Installed: /Applications/$APP"

@@ -3057,6 +3057,7 @@ function macRowMenuItems(entry, kind) {
     items.push(macIsRemoved(entry) ? { title: "Restore New Find", action: "restore", symbol: "arrow.uturn.backward" }
                                    : { title: "Remove New Find", action: "remove", symbol: "trash" });
   }
+  if (window.FD_ANYLIST) items.push({ separator: true }, { title: "Add Ingredients to AnyList…", action: "anylist", arg: entry.file, symbol: "cart.badge.plus" });
   items.push({ separator: true }, { title: "Open Full Recipe Page", action: "page", arg: entry.file, symbol: "doc.text" });
   return items;
 }
@@ -3496,6 +3497,7 @@ function attachMacExtraHandlers() {
       e.preventDefault();
       const key = card.dataset.planCard;
       const items = [{ title: "Open Recipe", action: "open", arg: card.dataset.macOpenDbl, symbol: "macwindow" }];
+      if (window.FD_ANYLIST) items.push({ title: "Add Ingredients to AnyList…", action: "anylist", arg: card.dataset.macOpenDbl, symbol: "cart.badge.plus" });
       if (isMenuOwner()) items.push({ separator: true }, { title: `Clear ${friendlyDateLabel(key)}`, action: "clearDay", arg: key, symbol: "calendar.badge.minus" });
       macPostMenu(menu[key]?.recipeId || "", items);
     };
@@ -3574,8 +3576,28 @@ async function macPeopleAction(op, name, on) {
     return e.message === "Not connected" ? "Not connected. Check your internet connection." : "Couldn't save that. Try again.";
   }
 }
+// The Mac app's "Add Ingredients to AnyList" sheet asks for the recipes to
+// offer: this week's planned dinners, Up Next, and the one right-clicked.
+function macShoppingRecipes(file) {
+  const fileOf = id => recipesIndex.find(r => recipeIdFromFile(r.file) === id)?.file;
+  const info = (f, detail) => ({ file: f, name: recipeDetails[f]?.name || f, detail,
+                                 ingredients: (recipeDetails[f]?.recipeIngredient || []).map(String) });
+  const week = [];
+  for (const key of upcomingWeekKeys()) {
+    const f = fileOf(menu[key]?.recipeId);
+    if (!f || !recipeDetails[f]) continue;
+    const seen = week.find(w => w.file === f);
+    if (seen) seen.detail += ", " + friendlyDateLabel(key);
+    else week.push(info(f, friendlyDateLabel(key)));
+  }
+  const upNext = Object.keys(queue).map(fileOf).filter(f => f && recipeDetails[f] && !week.some(w => w.file === f))
+    .map(f => info(f, "Up Next"));
+  const picked = file && recipeDetails[file] ? info(file, "") : null;
+  return { week, upNext, picked };
+}
 window.FamilyDinnersApp = {
   peopleAction: macPeopleAction,
+  shoppingRecipes: macShoppingRecipes,
   setView: (view) => { if (currentUser) selectView(view); },
   setSearch: (q) => {
     searchQuery = q || "";

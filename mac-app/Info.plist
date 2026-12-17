@@ -7,12 +7,14 @@
 <key>CFBundleExecutable</key><string>FamilyDinners</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.2</string>
-<key>CFBundleVersion</key><string>5</string>
+<key>CFBundleShortVersionString</key><string>2.3</string>
+<key>CFBundleVersion</key><string>6</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.lifestyle</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Shows the events from the calendars you pick next to each night's dinner on Meal Plan.</string>
 <key>NSCalendarsUsageDescription</key><string>Shows the events from the calendars you pick next to each night's dinner on Meal Plan.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Adds the ingredients you choose to the Reminders list that AnyList imports from.</string>
+<key>NSRemindersUsageDescription</key><string>Adds the ingredients you choose to the Reminders list that AnyList imports from.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSHumanReadableCopyright</key><string>Loads jamesmcelroy.github.io/meal-planning</string>
 </dict></plist>

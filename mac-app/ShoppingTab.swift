@@ -331,7 +331,7 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         let toBuy = sendable.count
         let names = choices.filter(isOn).map { c in c.detail.isEmpty ? c.recipe.name : "\(c.recipe.name) (\(c.detail))" }
         countLabel.stringValue = picked.isEmpty ? "" : "\(toBuy) \(toBuy == 1 ? "item" : "items") to buy for " + names.joined(separator: ", ")
-        countLabel.isHidden = picked.isEmpty
+        countLabel.isHidden = true   // the list speaks for itself
         let sentCount = choices.filter { state.sent[$0.recipe.file] != nil }.count
         includeSentButton.isHidden = sentCount == 0
         emptyLabel.isHidden = !items.isEmpty

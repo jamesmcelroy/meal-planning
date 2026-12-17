@@ -617,8 +617,9 @@ try { if (localStorage.getItem(window.HOUSEHOLD.storagePrefix + "user")) documen
   .banner-info{background:var(--surface-secondary);border-radius:10px;padding:12px 14px;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:var(--label-secondary);margin-bottom:16px} /* footnote, radius-md, no colored border per HIG deference */
 
   /* ---------- Tonight view ---------- */
+  /* Follows Light/Dark like every other card (it used to be inverted: black in Light). */
   .tonight-card{
-    background:var(--label);color:var(--surface-primary);border-radius:20px;padding:20px 18px;margin-bottom:16px;
+    background:var(--surface-primary);color:var(--label);border-radius:20px;padding:20px 18px;margin-bottom:16px;
   } /* radius-xl for the featured presented surface */
   @media (prefers-color-scheme: dark){
     :root:not([data-theme="light"]) .tonight-card{background:var(--surface-tertiary);color:var(--label)}
@@ -627,29 +628,21 @@ try { if (localStorage.getItem(window.HOUSEHOLD.storagePrefix + "user")) documen
   .tonight-card .label{font-size:13px;line-height:18px;letter-spacing:-0.08px;text-transform:uppercase;color:var(--accent-orange);margin-bottom:6px;opacity:0.9}
   .tonight-card h2{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.26px;margin-bottom:4px} /* title-2 */
   .tonight-card .desc{font-size:15px;line-height:20px;letter-spacing:-0.24px;opacity:0.7;margin-bottom:14px}
-  .tonight-card .stars button{color:rgba(255,255,255,0.3)}
+  .tonight-card .stars button{color:var(--gray-4)}
   @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tonight-card .stars button{color:var(--gray-4)} }
   :root[data-theme="dark"] .tonight-card .stars button{color:var(--gray-4)}
   .tonight-card .stars button.filled{color:var(--accent-orange) !important}
   .tonight-card .scale-toggle{color:var(--accent-cyan)}
-  .tonight-card .scale-legend{background:rgba(255,255,255,0.08);color:inherit}
-  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tonight-card .scale-legend{background:var(--surface-secondary)} }
-  :root[data-theme="dark"] .tonight-card .scale-legend{background:var(--surface-secondary)}
-  .tonight-card .scale-legend b{color:rgba(255,255,255,0.6)}
-  .tonight-card textarea.comment{background:rgba(255,255,255,0.1);color:inherit}
-  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tonight-card textarea.comment{background:var(--surface-secondary)} }
-  :root[data-theme="dark"] .tonight-card textarea.comment{background:var(--surface-secondary)}
-  .tonight-card textarea.comment::placeholder{color:rgba(255,255,255,0.4)}
-  .tonight-card .save-hint{color:rgba(255,255,255,0.5)}
+  .tonight-card .scale-legend{background:var(--surface-secondary);color:inherit}
+  .tonight-card .scale-legend b{color:var(--label-secondary)}
+  .tonight-card textarea.comment{background:var(--surface-secondary);color:inherit}
+  .tonight-card textarea.comment::placeholder{color:var(--label-tertiary, var(--label-secondary))}
+  .tonight-card .save-hint{color:var(--label-secondary)}
   .tonight-card .per-person{margin-top:14px}
-  .tonight-card .chip{background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.75)}
-  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tonight-card .chip{background:var(--fill-quaternary);color:var(--label-secondary)} }
-  :root[data-theme="dark"] .tonight-card .chip{background:var(--fill-quaternary);color:var(--label-secondary)}
-  .tonight-card .chip strong{color:#ffffff}
-  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tonight-card .chip strong{color:var(--label)} }
-  :root[data-theme="dark"] .tonight-card .chip strong{color:var(--label)}
-  .tonight-card .comment-item{background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.75)}
-  .tonight-card .comment-item b{color:#ffffff}
+  .tonight-card .chip{background:var(--fill-quaternary);color:var(--label-secondary)}
+  .tonight-card .chip strong{color:var(--label)}
+  .tonight-card .comment-item{background:var(--fill-quaternary);color:var(--label-secondary)}
+  .tonight-card .comment-item b{color:var(--label)}
 
   .set-menu{
     background:var(--surface-tertiary);border-radius:14px;padding:14px 16px;margin-bottom:16px;
@@ -1139,6 +1132,17 @@ function getDateKey(d = new Date()) {
     timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"
   }).formatToParts(d).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+// Tonight's dinner can't be rated before it's eaten, so its rating card
+// shows only from DINNER_RATING_HOUR (US Eastern, like getDateKey) on.
+// Before then the week plan already says what's for dinner.
+const DINNER_RATING_HOUR = 18;
+function isDinnerRatingTime(d = new Date()) {
+  const h = Number(new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York", hour: "numeric", hourCycle: "h23"
+  }).format(d));
+  return h >= DINNER_RATING_HOUR;
 }
 
 function formatDateKey(key) {
@@ -1783,16 +1787,16 @@ function renderTonightView() {
   weekHtml = html; html = "";
   if (IN_MAC_APP) weekHtml = ""; // the Mac app shows the week as a calendar (macPlanCalendarHtml)
 
-  // ---- Tonight's meal, ready to rate ----
-  if (todaysRecipe) {
+  // ---- Tonight's meal, ready to rate (from 6 PM Eastern) ----
+  if (todaysRecipe && isDinnerRatingTime()) {
     const id = todaysRecipeId;
     const mins = iso8601ToMinutes(todaysRecipe.totalTime);
     html += `
       <div class="card tonight-card">
         ${cardPhotoHtml(todaysEntry.file)}
-        <div class="label">Tonight</div>
+        <div class="label">Rate tonight’s dinner</div>
         <h2>${escapeHtml(todaysRecipe.name)}</h2>
-        ${todaysRecipe.description ? `<p class="desc">${escapeHtml(todaysRecipe.description)}</p>` : ""}
+        ${shownDesc(todaysRecipe) ? `<p class="desc">${escapeHtml(shownDesc(todaysRecipe))}</p>` : ""}
         ${mins ? `<div class="meta-row" style="color:inherit;opacity:0.7"><span>${mins} min</span></div>` : ""}
         ${ratingWidgetHtml(id, todaysRecipe)}
       </div>
@@ -1882,6 +1886,13 @@ function renderTonightView() {
         ${isMenuOwner() && !IN_MAC_APP ? `<div class="plan-people"><button type="button" class="queue-btn" data-open-people>People in ${escapeHtml(HOUSEHOLD.title)}…</button></div>` : ""}
       </div>
     </div>${IN_MAC_APP ? "</div>" : ""}`;
+}
+
+// Recipe descriptions that only say where a recipe was imported from
+// ("Imported from the family's AnyList recipe collection.") aren't shown.
+function shownDesc(recipe) {
+  const d = (recipe && recipe.description) || "";
+  return /^Imported from\b/i.test(d.trim()) ? "" : d;
 }
 
 function originChipHtml(entry) {
@@ -1984,7 +1995,7 @@ function openRecipe(file, { withVote = false } = {}) {
     <div class="rd-body">
       ${dialogPhotoHtml(file)}
       ${meta.length ? `<div class="rd-meta">${meta.map(m => `<span>${m}</span>`).join("")}</div>` : ""}
-      ${recipe.description ? `<p class="rd-desc">${escapeHtml(recipe.description)}</p>` : ""}
+      ${shownDesc(recipe) ? `<p class="rd-desc">${escapeHtml(shownDesc(recipe))}</p>` : ""}
       ${ingredients.length ? `<h3>Ingredients</h3><ul class="rd-ingredients">${ingredients.map(i => `<li>${escapeHtml(i)}</li>`).join("")}</ul>` : ""}
       ${recipeStepsHtml(recipe.recipeInstructions)}
       ${recipeLinksHtml(file)}
@@ -2369,7 +2380,7 @@ function renderRecipesView() {
       <div class="card recipe-card">
         ${cardPhotoHtml(entry.file)}
         <h3>${escapeHtml(recipe.name)}${originChipHtml(entry)}</h3>
-        <p class="desc">${escapeHtml(recipe.description || "")}</p>
+        <p class="desc">${escapeHtml(shownDesc(recipe))}</p>
         <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}${recipe.recipeYield ? `<span>${escapeHtml(String(recipe.recipeYield))}</span>` : ""}</div>
         ${ratingWidgetHtml(id, recipe, { collapsibleNotes: true })}
         <div class="card-actions">
@@ -2393,7 +2404,7 @@ function renderRecipesView() {
           <div class="card queue-card removed-card">
             <div class="info">
               <h3>${escapeHtml(recipe.name)}</h3>
-              <p class="desc">${escapeHtml(recipe.description || "")}</p>
+              <p class="desc">${escapeHtml(shownDesc(recipe))}</p>
               <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}</div>
             </div>
             <button class="queue-btn" data-restore="${id}">Restore</button>
@@ -2415,6 +2426,17 @@ function escapeHtml(str) {
   div.textContent = str;
   return div.innerHTML;
 }
+
+// Re-render once when 6 PM Eastern arrives so the rating card appears
+// without a reload (and disappears again after midnight).
+let dinnerRatingShown = isDinnerRatingTime();
+setInterval(() => {
+  const now = isDinnerRatingTime();
+  if (now !== dinnerRatingShown) {
+    dinnerRatingShown = now;
+    if (activeView === "tonight" && !RECIPE_WINDOW_FILE) render();
+  }
+}, 60000);
 
 function render() {
   if (!currentUser) return;
@@ -2986,7 +3008,7 @@ function macDetailHtml(entry, kind) {
       <h1>${escapeHtml(recipe.name)}</h1>
       ${meta.length ? `<div class="mac-meta">${escapeHtml(meta.join(" · "))}</div>` : ""}
       <div class="mac-actions">${actions}</div>
-      ${recipe.description ? `<p class="mac-desc">${escapeHtml(recipe.description)}</p>` : ""}
+      ${shownDesc(recipe) ? `<p class="mac-desc">${escapeHtml(shownDesc(recipe))}</p>` : ""}
       <h2>Ratings</h2>
       ${ratingWidgetHtml(id, recipe)}
       ${ingredients.length ? `<h2>Ingredients</h2><ul class="rd-ingredients">${ingredients.map(i => `<li>${escapeHtml(i)}</li>`).join("")}</ul>` : ""}
@@ -3437,7 +3459,7 @@ function macRecipeWindowHtml() {
     <h1>${escapeHtml(recipe.name)}</h1>
     ${meta.length ? `<div class="mac-meta">${escapeHtml(meta.join(" · "))}</div>` : ""}
     <div class="mac-actions">${actions}</div>
-    ${recipe.description ? `<p class="mac-desc">${escapeHtml(recipe.description)}</p>` : ""}
+    ${shownDesc(recipe) ? `<p class="mac-desc">${escapeHtml(shownDesc(recipe))}</p>` : ""}
     <div class="mac-win-cols">
       <section>${ingredients.length ? `<h2>Ingredients</h2><ul class="mac-ing">${ingredients.map((t, i) =>
         `<li class="${macWin.done.has(i) ? "done" : ""}"><label><input type="checkbox" class="mac-check" data-ing="${i}"${macWin.done.has(i) ? " checked" : ""}><span>${escapeHtml(t)}</span></label></li>`).join("")}</ul>` : ""}</section>

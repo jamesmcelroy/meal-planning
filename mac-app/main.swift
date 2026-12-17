@@ -466,7 +466,25 @@ final class CalendarFeed {
 
     var selectedIDs: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: Self.selectedKey) ?? []) }
-        set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: Self.selectedKey); onChange?() }
+        set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: Self.selectedKey) }
+    }
+    // Apple notes a calendar's identifier can change after a full sync, so each
+    // choice is also kept as "account / name" and matched either way.
+    static let selectedNamesKey = "calendarNames"
+    var selectedNames: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.selectedNamesKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: Self.selectedNamesKey) }
+    }
+    static func nameKey(_ c: EKCalendar) -> String { (c.source?.title ?? "Other") + " / " + c.title }
+    func isSelected(_ c: EKCalendar) -> Bool {
+        selectedIDs.contains(c.calendarIdentifier) || selectedNames.contains(Self.nameKey(c))
+    }
+    func setSelected(_ c: EKCalendar, _ on: Bool) {
+        var ids = selectedIDs, names = selectedNames
+        if on { ids.insert(c.calendarIdentifier); names.insert(Self.nameKey(c)) }
+        else { ids.remove(c.calendarIdentifier); names.remove(Self.nameKey(c)) }
+        selectedIDs = ids; selectedNames = names
+        onChange?()
     }
 
     /// Calendars grouped by account (iCloud, On My Mac, …), in Calendar's order.
@@ -489,8 +507,7 @@ final class CalendarFeed {
     /// Events on each day ("YYYY-MM-DD") from the chosen calendars.
     func events(for dayKeys: [String]) -> [String: [[String: String]]] {
         guard hasAccess, !dayKeys.isEmpty else { return [:] }
-        let chosen = selectedIDs
-        let cals = store.calendars(for: .event).filter { chosen.contains($0.calendarIdentifier) }
+        let cals = store.calendars(for: .event).filter { isSelected($0) }
         guard !cals.isEmpty else { return [:] }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
         let keyFmt = DateFormatter()
@@ -568,8 +585,8 @@ final class CalendarSettingsController: NSWindowController {
     static func box(_ color: NSColor?, checked: Bool) -> NSImage {
         let fill = (color ?? .systemGray).usingColorSpace(.sRGB) ?? .systemGray
         let lum = 0.299 * fill.redComponent + 0.587 * fill.greenComponent + 0.114 * fill.blueComponent
-        // 14-pt box plus 8 pt of clear space, so the name starts 10 pt after the box like Calendar.
-        let img = NSImage(size: NSSize(width: 22, height: 14), flipped: false) { _ in
+        // 14-pt box plus 7 pt of clear space, so the name starts 10 pt after the box like Calendar.
+        let img = NSImage(size: NSSize(width: 21, height: 14), flipped: false) { _ in
             let rect = NSRect(x: 0, y: 0, width: 14, height: 14).insetBy(dx: 0.5, dy: 0.5)
             let path = NSBezierPath(roundedRect: rect, xRadius: 3.5, yRadius: 3.5)
             fill.setFill(); path.fill()
@@ -604,7 +621,6 @@ final class CalendarSettingsController: NSWindowController {
             }
             return
         }
-        let chosen = feed.selectedIDs
         let groups = feed.groupedCalendars()
         if groups.isEmpty { stack.addArrangedSubview(label("No calendars found on this Mac.", secondary: true)) }
         // Spacing measured from Calendar's sidebar: a row every 32 pt, the account
@@ -628,7 +644,7 @@ final class CalendarSettingsController: NSWindowController {
             stack.setCustomSpacing(0, after: stack.arrangedSubviews.last!)
             for c in g.calendars {
                 let b = NSButton(checkboxWithTitle: c.title, target: self, action: #selector(toggled(_:)))
-                b.state = chosen.contains(c.calendarIdentifier) ? .on : .off
+                b.state = feed.isSelected(c) ? .on : .off
                 // Like Calendar's own list: the box is always the calendar's color, with a
                 // white check when on. Still a real checkbox (keyboard, VoiceOver).
                 b.image = Self.box(c.color, checked: false)
@@ -644,10 +660,8 @@ final class CalendarSettingsController: NSWindowController {
     }
 
     @objc func toggled(_ b: NSButton) {
-        guard let id = b.identifier?.rawValue else { return }
-        var s = feed.selectedIDs
-        if b.state == .on { s.insert(id) } else { s.remove(id) }
-        feed.selectedIDs = s
+        guard let id = b.identifier?.rawValue, let c = feed.store.calendar(withIdentifier: id) else { return }
+        feed.setSelected(c, b.state == .on)
     }
     @objc func askAccess() { feed.requestAccess { [weak self] in self?.reload() } }
     @objc func openPrivacy() {

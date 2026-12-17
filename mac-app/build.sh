@@ -7,7 +7,7 @@ SRC="../icons/icon-mac-1024.png"; [ -f "$SRC" ] || SRC="../../icons/icon-mac-102
 APP="McElroy Family Dinners.app"
 OUT="build/$APP"
 rm -rf build && mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
-swiftc -O -o "$OUT/Contents/MacOS/FamilyDinners" main.swift -framework Cocoa -framework WebKit
+swiftc -O -o "$OUT/Contents/MacOS/FamilyDinners" main.swift -framework Cocoa -framework WebKit -framework EventKit
 cp Info.plist "$OUT/Contents/Info.plist"
 # App icon (macOS version of the PWA icon)
 ICONSET=build/AppIcon.iconset; mkdir -p $ICONSET

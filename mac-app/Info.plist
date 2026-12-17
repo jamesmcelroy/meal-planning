@@ -7,10 +7,12 @@
 <key>CFBundleExecutable</key><string>FamilyDinners</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.1</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>2.2</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.lifestyle</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Shows the events from the calendars you pick next to each night's dinner on Meal Plan.</string>
+<key>NSCalendarsUsageDescription</key><string>Shows the events from the calendars you pick next to each night's dinner on Meal Plan.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSHumanReadableCopyright</key><string>Loads jamesmcelroy.github.io/meal-planning</string>
 </dict></plist>

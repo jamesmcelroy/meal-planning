@@ -49,11 +49,21 @@ final class ShoppingItem {
 }
 
 enum ShoppingList {
+    /// Tap water and ice never go on a grocery list.
+    static func neverBuy(_ key: String) -> Bool {
+        let words = key.replacingOccurrences(of: "-", with: " ").split(separator: " ").map(String.init)
+        guard words.contains("water") || words == ["ice"] || words == ["ice", "cube"] else { return false }
+        if words.starts(with: ["reserved", "pasta"]) { return true }
+        let tap: Set<String> = ["water", "hot", "cold", "warm", "lukewarm", "boiling", "ice", "iced", "tap", "room", "temperature", "very", "filtered", "or", "and", "cube", "cubes"]
+        return words.allSatisfy { tap.contains($0) }
+    }
+
     static func build(_ recipes: [ShoppingRecipe]) -> [ShoppingItem] {
         var items: [String: ShoppingItem] = [:], order: [String] = []
         for r in recipes {
             for line in r.ingredients {
                 guard let p = parse(line) else { continue }
+                if neverBuy(p.key) { continue }
                 let item = items[p.key] ?? { let i = ShoppingItem(key: p.key); items[p.key] = i; order.append(p.key); return i }()
                 if !item.names.contains(p.name) { item.names.append(p.name) }
                 if !item.recipes.contains(r.name) { item.recipes.append(r.name) }

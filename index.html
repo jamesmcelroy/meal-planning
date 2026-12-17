@@ -1808,7 +1808,10 @@ function renderTonightView() {
     .filter(k => k >= oldestRateableKey)
     .filter(k => ratedThisVisit.has(menu[k].recipeId) || !iRatedSince(k))
     .slice(0, RATEABLE_PAST_NIGHTS);
-  const olderKeys = pastKeys.filter(k => !rateableKeys.includes(k)).slice(0, 8);
+  // Earlier dinners: everything from the past 2 weeks that isn't waiting to be rated.
+  const EARLIER_DAYS = 14;
+  const oldestEarlierKey = dateKeyPlusDays(-EARLIER_DAYS);
+  const olderKeys = pastKeys.filter(k => k >= oldestEarlierKey && !rateableKeys.includes(k));
 
   if (rateableKeys.length) {
     html += `<div class="section-label">Rate a recent night</div>`;

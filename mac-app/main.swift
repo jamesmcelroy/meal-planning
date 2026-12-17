@@ -568,8 +568,9 @@ final class CalendarSettingsController: NSWindowController {
     static func box(_ color: NSColor?, checked: Bool) -> NSImage {
         let fill = (color ?? .systemGray).usingColorSpace(.sRGB) ?? .systemGray
         let lum = 0.299 * fill.redComponent + 0.587 * fill.greenComponent + 0.114 * fill.blueComponent
-        let img = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { r in
-            let rect = r.insetBy(dx: 0.5, dy: 0.5)
+        // 14-pt box plus 8 pt of clear space, so the name starts 10 pt after the box like Calendar.
+        let img = NSImage(size: NSSize(width: 22, height: 14), flipped: false) { _ in
+            let rect = NSRect(x: 0, y: 0, width: 14, height: 14).insetBy(dx: 0.5, dy: 0.5)
             let path = NSBezierPath(roundedRect: rect, xRadius: 3.5, yRadius: 3.5)
             fill.setFill(); path.fill()
             // A hairline edge so very light calendars (white, pale yellow) still show a box.
@@ -606,10 +607,25 @@ final class CalendarSettingsController: NSWindowController {
         let chosen = feed.selectedIDs
         let groups = feed.groupedCalendars()
         if groups.isEmpty { stack.addArrangedSubview(label("No calendars found on this Mac.", secondary: true)) }
-        for g in groups {
-            let head = label(g.account, bold: true)
-            stack.addArrangedSubview(head)
-            if let prev = stack.arrangedSubviews.dropLast().last { stack.setCustomSpacing(14, after: prev) }
+        // Spacing measured from Calendar's sidebar: a row every 32 pt, the account
+        // name 32 pt above its first box, and 13 pt more between accounts.
+        func row(_ v: NSView) -> NSView {
+            let r = NSView(); r.translatesAutoresizingMaskIntoConstraints = false
+            v.translatesAutoresizingMaskIntoConstraints = false; r.addSubview(v)
+            NSLayoutConstraint.activate([
+                r.heightAnchor.constraint(equalToConstant: 32),
+                v.leadingAnchor.constraint(equalTo: r.leadingAnchor), v.trailingAnchor.constraint(lessThanOrEqualTo: r.trailingAnchor),
+                v.centerYAnchor.constraint(equalTo: r.centerYAnchor)])
+            return r
+        }
+        if let intro = stack.arrangedSubviews.last { stack.setCustomSpacing(6, after: intro) }
+        for (gi, g) in groups.enumerated() {
+            let head = NSTextField(labelWithString: g.account)
+            head.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+            head.textColor = .secondaryLabelColor
+            if gi > 0, let prev = stack.arrangedSubviews.last { stack.setCustomSpacing(13, after: prev) }
+            stack.addArrangedSubview(row(head))
+            stack.setCustomSpacing(0, after: stack.arrangedSubviews.last!)
             for c in g.calendars {
                 let b = NSButton(checkboxWithTitle: c.title, target: self, action: #selector(toggled(_:)))
                 b.state = chosen.contains(c.calendarIdentifier) ? .on : .off
@@ -621,7 +637,8 @@ final class CalendarSettingsController: NSWindowController {
                 b.imageHugsTitle = true
                 b.identifier = NSUserInterfaceItemIdentifier(c.calendarIdentifier)
                 b.setAccessibilityLabel("Show \(c.title) on Meal Plan")
-                stack.addArrangedSubview(b)
+                stack.addArrangedSubview(row(b))
+                stack.setCustomSpacing(0, after: stack.arrangedSubviews.last!)
             }
         }
     }

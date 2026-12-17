@@ -3079,7 +3079,7 @@ function macRowMenuItems(entry, kind) {
     items.push(macIsRemoved(entry) ? { title: "Restore New Find", action: "restore", symbol: "arrow.uturn.backward" }
                                    : { title: "Remove New Find", action: "remove", symbol: "trash" });
   }
-  if (window.FD_ANYLIST) items.push({ separator: true }, { title: "Add Ingredients to AnyList…", action: "anylist", arg: entry.file, symbol: "cart.badge.plus" });
+  if (window.FD_SHOPPING) items.push({ separator: true }, { title: "Add to Shopping List", action: "shopping", arg: entry.file, symbol: "cart.badge.plus" });
   items.push({ separator: true }, { title: "Open Full Recipe Page", action: "page", arg: entry.file, symbol: "doc.text" });
   return items;
 }
@@ -3519,7 +3519,7 @@ function attachMacExtraHandlers() {
       e.preventDefault();
       const key = card.dataset.planCard;
       const items = [{ title: "Open Recipe", action: "open", arg: card.dataset.macOpenDbl, symbol: "macwindow" }];
-      if (window.FD_ANYLIST) items.push({ title: "Add Ingredients to AnyList…", action: "anylist", arg: card.dataset.macOpenDbl, symbol: "cart.badge.plus" });
+      if (window.FD_SHOPPING) items.push({ title: "Add to Shopping List", action: "shopping", arg: card.dataset.macOpenDbl, symbol: "cart.badge.plus" });
       if (isMenuOwner()) items.push({ separator: true }, { title: `Clear ${friendlyDateLabel(key)}`, action: "clearDay", arg: key, symbol: "calendar.badge.minus" });
       macPostMenu(menu[key]?.recipeId || "", items);
     };
@@ -3598,9 +3598,9 @@ async function macPeopleAction(op, name, on) {
     return e.message === "Not connected" ? "Not connected. Check your internet connection." : "Couldn't save that. Try again.";
   }
 }
-// The Mac app's "Add Ingredients to AnyList" sheet asks for the recipes to
-// offer: this week's planned dinners, Up Next, and the one right-clicked.
-function macShoppingRecipes(file) {
+// The Mac app's Shopping tab asks for the recipes to offer: this week's
+// planned dinners, Up Next, and any added from a right-click menu.
+function macShoppingRecipes(files) {
   const fileOf = id => recipesIndex.find(r => recipeIdFromFile(r.file) === id)?.file;
   const info = (f, detail) => ({ file: f, name: recipeDetails[f]?.name || f, detail,
                                  ingredients: (recipeDetails[f]?.recipeIngredient || []).map(String) });
@@ -3614,7 +3614,7 @@ function macShoppingRecipes(file) {
   }
   const upNext = Object.keys(queue).map(fileOf).filter(f => f && recipeDetails[f] && !week.some(w => w.file === f))
     .map(f => info(f, "Up Next"));
-  const picked = file && recipeDetails[file] ? info(file, "") : null;
+  const picked = (Array.isArray(files) ? files : files ? [files] : []).filter(f => recipeDetails[f]).map(f => info(f, ""));
   return { week, upNext, picked };
 }
 window.FamilyDinnersApp = {

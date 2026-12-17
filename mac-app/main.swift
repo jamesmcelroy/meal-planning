@@ -10,6 +10,7 @@ let views: [(id: String, title: String, symbol: String)] = [
     ("tonight", "Meal Plan", "fork.knife"),
     ("vote", "Vote", "hand.raised"),
     ("recipes", "Recipes", "book"),
+    ("shopping", "Shopping", "cart"),
 ]
 
 // How the Recipes tab shows recipes.
@@ -27,7 +28,6 @@ extension NSToolbarItem.Identifier {
     static let person = NSToolbarItem.Identifier("person")
     static let sort = NSToolbarItem.Identifier("sort")
     static let recipeMode = NSToolbarItem.Identifier("recipeMode")
-    static let anyList = NSToolbarItem.Identifier("anyList")
 }
 
 // MARK: - Sidebar (a native source list; the page says what goes in it)
@@ -161,7 +161,10 @@ final class MainSplitController: NSSplitViewController {
 // Holds the web view below the toolbar.
 final class WebHostController: NSViewController {
     let webView: WKWebView
-    init(webView: WKWebView) { self.webView = webView; super.init(nibName: nil, bundle: nil) }
+    let shopping: NSViewController
+    init(webView: WKWebView, shopping: NSViewController) {
+        self.webView = webView; self.shopping = shopping; super.init(nibName: nil, bundle: nil)
+    }
     required init?(coder: NSCoder) { fatalError() }
     override func loadView() {
         let v = NSView()
@@ -172,6 +175,17 @@ final class WebHostController: NSViewController {
             webView.leadingAnchor.constraint(equalTo: v.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: v.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: v.bottomAnchor)])
+        // The Shopping tab is native and sits over the page while it's chosen.
+        addChild(shopping)
+        let sv = shopping.view
+        sv.translatesAutoresizingMaskIntoConstraints = false
+        sv.isHidden = true
+        v.addSubview(sv)
+        NSLayoutConstraint.activate([
+            sv.topAnchor.constraint(equalTo: v.topAnchor),
+            sv.leadingAnchor.constraint(equalTo: v.leadingAnchor),
+            sv.trailingAnchor.constraint(equalTo: v.trailingAnchor),
+            sv.bottomAnchor.constraint(equalTo: v.bottomAnchor)])
         view = v
     }
 }
@@ -699,14 +713,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var calendarSettings: CalendarSettingsController?
     var weekDays: [String] = []
     var lastEventsJSON = ""
-    let remindersOutbox = RemindersOutbox()
-    var anyListSheet: AnyListSheetController?
+    let shopping = ShoppingViewController()
+    var shoppingActive = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // For testing a local copy: launch with  -homeURL http://localhost:PORT/
         if let s = UserDefaults.standard.string(forKey: "homeURL"), let u = URL(string: s) { homeURL = u }
         applyAppearance(UserDefaults.standard.string(forKey: "appearance") ?? "system")
         buildMenu()
+        setupShopping()
         calendarFeed.onChange = { [weak self] in self?.pushCalendarEvents(); self?.calendarSettings?.reload() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.checkForUpdates(userAsked: false) }
 
@@ -714,7 +729,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         config.websiteDataStore = .default()   // keeps the family password and settings between launches
         let ucc = config.userContentController
         // Tells the page it's inside the Mac app, before any of its own scripts run.
-        ucc.addUserScript(WKUserScript(source: "document.documentElement.classList.add('in-mac-app'); window.FD_NATIVE = true; window.FD_ANYLIST = true;",
+        ucc.addUserScript(WKUserScript(source: "document.documentElement.classList.add('in-mac-app'); window.FD_NATIVE = true; window.FD_SHOPPING = true;",
                                        injectionTime: .atDocumentStart, forMainFrameOnly: true))
         #if DEBUG_LOCAL
         ucc.addUserScript(WKUserScript(source: "if (location.hostname === 'localhost') { localStorage.setItem('mealAppUnlocked','yes'); if (!localStorage.getItem('familyDinners.user')) localStorage.setItem('familyDinners.user','James'); }",
@@ -737,7 +752,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         sidebarItem.canCollapse = true
         sidebarItem.isCollapsed = true
         split.addSplitViewItem(sidebarItem)
-        split.addSplitViewItem(NSSplitViewItem(viewController: WebHostController(webView: webView)))
+        split.addSplitViewItem(NSSplitViewItem(viewController: WebHostController(webView: webView, shopping: shopping)))
         split.splitView.autosaveName = "FamilyDinnersSplit"
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
@@ -766,7 +781,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: Toolbar
     func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .views, .flexibleSpace, .recipeMode, .sort, .search, .anyList, .person]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .views, .flexibleSpace, .recipeMode, .sort, .search, .person]
     }
     func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(t)
@@ -830,15 +845,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item.isHidden = true
             sortItem = item
             return item
-        case .anyList:
-            let item = NSToolbarItem(itemIdentifier: id)
-            item.label = "AnyList"
-            item.toolTip = "Add ingredients to AnyList"
-            item.image = NSImage(systemSymbolName: "cart.badge.plus", accessibilityDescription: "Add Ingredients to AnyList")
-            item.isBordered = true
-            item.target = self
-            item.action = #selector(addToAnyList)
-            return item
         case .person:
             personButton.bezelStyle = .toolbar
             personButton.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: "Person")
@@ -857,13 +863,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func updateControls() {
         let signedIn = currentUser != nil
         segmented.isEnabled = signedIn
-        if let i = views.firstIndex(where: { $0.id == currentView }), signedIn { segmented.selectedSegment = i }
+        if let i = views.firstIndex(where: { $0.id == (shoppingActive ? "shopping" : currentView) }), signedIn { segmented.selectedSegment = i }
         else { segmented.selectedSegment = -1 }
         searchItem?.searchField.isEnabled = signedIn
         personButton.title = currentUser ?? "Choose person"
         personButton.isEnabled = signedIn
-        sortItem?.isHidden = !(signedIn && currentView == "recipes" && onFamilyPage)
-        modeItem?.isHidden = !(signedIn && currentView == "recipes" && onFamilyPage)
+        sortItem?.isHidden = !(signedIn && currentView == "recipes" && onFamilyPage && !shoppingActive)
+        modeItem?.isHidden = !(signedIn && currentView == "recipes" && onFamilyPage && !shoppingActive)
         modeControl.selectedSegment = recipeModes.firstIndex(where: { $0.id == currentRecipeMode }) ?? 0
         window?.subtitle = ""
     }
@@ -894,10 +900,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if let s = body["search"] as? String, let field = searchItem?.searchField,
            field.currentEditor() == nil, field.stringValue != s { field.stringValue = s }
         if let s = body["sort"] as? String { currentSort = s }
+        // The plan or Up Next may have changed: let the Shopping tab catch up.
+        if shoppingActive && currentUser != nil {
+            NSObject.cancelPreviousPerformRequests(withTarget: shopping, selector: #selector(ShoppingViewController.reloadQuietly), object: nil)
+            shopping.perform(#selector(ShoppingViewController.reloadQuietly), with: nil, afterDelay: 0.4)
+        }
         let sections = body["sidebar"] as? [[String: Any]] ?? []
         if !sections.isEmpty { sidebar.update(sections, selected: body["scope"] as? String) }
         // Leave a sidebar the person just hid alone; only follow the tab when it changes.
-        let available = !sections.isEmpty && currentUser != nil
+        let available = !sections.isEmpty && currentUser != nil && !shoppingActive
         if available != split.sidebarAvailable || !sidebarStateSet { sidebarStateSet = true; setSidebar(available: available) }
         updateControls()
     }
@@ -916,6 +927,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func show(view id: String) {
+        if id == "shopping" { setShopping(true); return }
+        setShopping(false)
         if onFamilyPage { callPage("window.FamilyDinnersApp && FamilyDinnersApp.setView(\(jsString(id)))") }
         else { pendingView = id; webView.load(URLRequest(url: homeURL)) }
     }
@@ -931,6 +944,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     @objc func searchChanged(_ field: NSSearchField) {
         let q = field.stringValue
+        if shoppingActive && !q.isEmpty { setShopping(false) }
         if onFamilyPage { callPage("window.FamilyDinnersApp && FamilyDinnersApp.setSearch(\(jsString(q)))") }
         else { pendingSearch = q; webView.load(URLRequest(url: homeURL)) }
     }
@@ -999,7 +1013,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return menu
     }
     @objc func contextAction(_ sender: NSMenuItem) {
-        if let d = sender.representedObject as? [String: String], d["action"] == "anylist" { showAnyList(file: d["arg"]); return }
+        if let d = sender.representedObject as? [String: String], d["action"] == "shopping", let f = d["arg"] {
+            shopping.add(file: f); setShopping(true); return
+        }
         guard let d = sender.representedObject as? [String: String],
               let data = try? JSONSerialization.data(withJSONObject: d),
               let json = String(data: data, encoding: .utf8) else { return }
@@ -1059,33 +1075,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         calendarSettings?.window?.makeKeyAndOrderFront(nil)
     }
 
-    // MARK: AnyList (through a Reminders list that AnyList imports from)
-    @objc func addToAnyList() { showAnyList(file: nil) }
-
-    func showAnyList(file: String?) {
-        guard currentUser != nil, onFamilyPage, anyListSheet == nil, window.attachedSheet == nil else { return }
-        webView.callAsyncJavaScript("return window.FamilyDinnersApp && FamilyDinnersApp.shoppingRecipes ? FamilyDinnersApp.shoppingRecipes(file) : null",
-                                    arguments: ["file": file ?? ""], in: nil, in: .page) { [weak self] result in
+    // MARK: Shopping tab
+    func setupShopping() {
+        shopping.fetch = { [weak self] files, done in
+            guard let self, self.onFamilyPage, self.currentUser != nil else { done(nil); return }
+            self.webView.callAsyncJavaScript("return window.FamilyDinnersApp && FamilyDinnersApp.shoppingRecipes ? FamilyDinnersApp.shoppingRecipes(files) : null",
+                                             arguments: ["files": files], in: nil, in: .page) { result in
+                if case .success(let v) = result { done(v as? [String: Any]) } else { done(nil) }
+            }
+        }
+        shopping.onSent = { [weak self] count, list in
             guard let self else { return }
-            guard case .success(let v) = result, let data = v as? [String: Any] else {
-                let a = NSAlert()
-                a.messageText = "Recipes aren't ready yet"
-                a.informativeText = "Reload the page (View › Reload) and try again."
-                a.beginSheetModal(for: self.window)
-                return
-            }
-            let s = AnyListSheetController(outbox: self.remindersOutbox, data: data)
-            s.onFinish = { [weak self] count, list in
-                guard let self else { return }
-                let a = NSAlert()
-                a.messageText = "Added \(count) \(count == 1 ? "item" : "items") to \u{201C}\(list)\u{201D}"
-                a.informativeText = "Open AnyList and it will offer to import them into your list."
-                DispatchQueue.main.async { a.beginSheetModal(for: self.window) }
-            }
-            self.anyListSheet = s
-            self.window.beginSheet(s.window!) { [weak self] _ in self?.anyListSheet = nil }
+            let a = NSAlert()
+            a.messageText = "Sent \(count) \(count == 1 ? "item" : "items") to AnyList"
+            a.informativeText = "They're waiting in the \u{201C}\(list)\u{201D} Reminders list. Open AnyList and it will offer to import them."
+            a.beginSheetModal(for: self.window)
         }
     }
+
+    func setShopping(_ on: Bool) {
+        guard on != shoppingActive else { if on { shopping.reload() }; return }
+        shoppingActive = on
+        shopping.view.isHidden = !on
+        webView.isHidden = on
+        if on {
+            setSidebar(available: false)
+            if !onFamilyPage { webView.load(URLRequest(url: homeURL)) }
+            shopping.reload()
+            window.makeFirstResponder(shopping.itemTable)
+        } else {
+            window.makeFirstResponder(webView)
+            callPage("window.FamilyDinnersApp && FamilyDinnersApp.refreshState()")
+        }
+        updateControls()
+    }
+    @objc func showShopping() { show(view: "shopping") }
 
     @objc func switchPerson() {
         if onFamilyPage { callPage("window.FamilyDinnersApp && FamilyDinnersApp.switchUser()") }
@@ -1266,12 +1290,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item.state = (item.representedObject as? String) == currentSort ? .on : .off
             return currentUser != nil && currentView == "recipes" && onFamilyPage
         }
-        if item.action == #selector(addToAnyList) { return currentUser != nil && onFamilyPage && anyListSheet == nil }
         if item.action == #selector(showPeople) {
             item.title = people.title.isEmpty ? "People…" : "People in \(people.title)…"
             return currentUser != nil && people.canManage && onFamilyPage
         }
-        if [#selector(showMealPlan), #selector(showVote), #selector(showRecipes), #selector(findRecipes), #selector(switchPerson)].contains(item.action) {
+        if [#selector(showMealPlan), #selector(showVote), #selector(showRecipes), #selector(showShopping), #selector(findRecipes), #selector(switchPerson)].contains(item.action) {
             return currentUser != nil
         }
         return true
@@ -1305,8 +1328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item("Switch Person…", #selector(switchPerson), "p", [.command, .shift], mine: true),
             item("People…", #selector(showPeople), "p", [.command, .option], mine: true),
             .separator(),
-            item("Add Ingredients to AnyList…", #selector(addToAnyList), "l", [.command, .shift], mine: true),
-            .separator(),
+
             item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         add("Edit", [
             item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
@@ -1330,7 +1352,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item("Show Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]), .separator(),
             item("Meal Plan", #selector(showMealPlan), "1", mine: true),
             item("Vote", #selector(showVote), "2", mine: true),
-            item("Recipes", #selector(showRecipes), "3", mine: true), .separator()] + modeItems + [
+            item("Recipes", #selector(showRecipes), "3", mine: true),
+            item("Shopping", #selector(showShopping), "4", mine: true), .separator()] + modeItems + [
             sortMenuItem, .separator(),
             appearanceItem, .separator(),
             item("Reload", #selector(reload), "r", mine: true), .separator(),

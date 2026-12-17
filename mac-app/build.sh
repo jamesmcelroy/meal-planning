@@ -9,7 +9,7 @@ APP="McElroy Family Dinners.app"
 BUILD="${TMPDIR:-/tmp/}familydinners-build"
 OUT="$BUILD/$APP"
 rm -rf "$BUILD" && mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
-swiftc -O -o "$OUT/Contents/MacOS/FamilyDinners" main.swift ShoppingList.swift AnyListExport.swift -framework Cocoa -framework WebKit -framework EventKit
+swiftc -O -o "$OUT/Contents/MacOS/FamilyDinners" main.swift ShoppingList.swift ShoppingTab.swift -framework Cocoa -framework WebKit -framework EventKit
 cp Info.plist "$OUT/Contents/Info.plist"
 # App icon (macOS version of the PWA icon)
 ICONSET="$BUILD/AppIcon.iconset"; mkdir -p "$ICONSET"

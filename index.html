@@ -716,18 +716,24 @@ function dateKeyPlusDays(n) {
 }
 
 // First day of the 7-day planning window. James can pick a later start date
-// on the Meal Plan tab (e.g. to plan next week); it's remembered on this
-// device. A saved start that has already passed falls back to today, so the
+// on the Meal Plan tab (e.g. to plan next week), or go back up to a week
+// (MAX_DAYS_BACK) to look at or fill in recent nights; it's remembered on
+// this device. A saved start older than that falls back to today, so the
 // plan never gets stuck showing old days.
 const WEEK_START_STORAGE = "familyDinners.weekStart";
+const MAX_DAYS_BACK = 7;
+const EARLIEST_START_KEY = addDaysToKey(TODAY_KEY, -MAX_DAYS_BACK);
 let weekStartKey = (() => {
   let saved = null;
   try { saved = localStorage.getItem(WEEK_START_STORAGE); } catch(e) {}
-  return saved && /^\d{4}-\d{2}-\d{2}$/.test(saved) && saved > TODAY_KEY ? saved : TODAY_KEY;
+  return saved && /^\d{4}-\d{2}-\d{2}$/.test(saved) && saved >= EARLIEST_START_KEY ? saved : TODAY_KEY;
 })();
 
 function setWeekStart(key) {
-  weekStartKey = key && key > TODAY_KEY ? key : TODAY_KEY;
+  // A typed date earlier than allowed snaps to the earliest allowed day.
+  weekStartKey = key && /^\d{4}-\d{2}-\d{2}$/.test(key)
+    ? (key < EARLIEST_START_KEY ? EARLIEST_START_KEY : key)
+    : TODAY_KEY;
   try {
     if (weekStartKey === TODAY_KEY) localStorage.removeItem(WEEK_START_STORAGE);
     else localStorage.setItem(WEEK_START_STORAGE, weekStartKey);
@@ -1043,7 +1049,7 @@ function renderTonightView() {
       <div class="section-label">${escapeHtml(weekTitle)}</div>
       <div class="week-start-controls">
         <label class="week-start-label" for="weekStartInput">Start</label>
-        <input type="date" id="weekStartInput" class="week-start-input" value="${weekStartKey}" min="${TODAY_KEY}" aria-label="Start date for the 7-day plan">
+        <input type="date" id="weekStartInput" class="week-start-input" value="${weekStartKey}" min="${EARLIEST_START_KEY}" aria-label="Start date for the 7-day plan">
         ${weekStartKey !== TODAY_KEY ? `<button type="button" class="week-start-today" data-week-start-today>Today</button>` : ""}
       </div>
     </div>

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds "McElroy Family Dinners.app" (a native window around the live site) and installs it in ~/Applications.
+# Builds "McElroy Family Dinners.app" (a native window around the live site) and installs it in /Applications.
 set -e
 cd "${0:A:h}"
 # macOS icon: blue tile on Apple's macOS icon grid (icons/icon-mac-1024.png)
@@ -18,7 +18,6 @@ done
 iconutil -c icns $ICONSET -o "$OUT/Contents/Resources/AppIcon.icns"
 xattr -cr "$OUT"
 codesign --force --deep -s - "$OUT"
-mkdir -p ~/Applications
-rm -rf ~/Applications/"$APP"
-cp -R "$OUT" ~/Applications/
-echo "Installed: ~/Applications/$APP"
+rm -rf /Applications/"$APP"
+cp -R "$OUT" /Applications/
+echo "Installed: /Applications/$APP"

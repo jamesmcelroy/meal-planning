@@ -22,7 +22,7 @@ Needs the Xcode command-line tools (`xcode-select --install`).
     cd meal-planning/mac-app
     ./build.sh
 
-That builds the app and installs it in ~/Applications. Rebuild only when the
+That builds the app and installs it in /Applications. Rebuild only when the
 files in this folder change.
 
 ## How it works with the site

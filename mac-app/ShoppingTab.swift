@@ -219,6 +219,18 @@ final class ShoppingViewController: NSViewController, NSTableViewDataSource, NST
         view = root
     }
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // Permission or lists may change in System Settings or Reminders while the app is open.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, !self.view.isHidden else { return }
+            self.refreshLists()
+        }
+        NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: outbox.store, queue: .main) { [weak self] _ in
+            self?.refreshLists()
+        }
+    }
+
     // MARK: Data
     /// Called when the tab appears, and after the plan changes.
     var lastData: NSDictionary?

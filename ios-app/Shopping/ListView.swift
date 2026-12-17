@@ -8,6 +8,8 @@ struct ListView: View {
     @State private var anyListMessage: String?
     @State private var choosingList = false
     @State private var managingPantry = false
+    @State private var showRegulars = false
+    @State private var showStores = false
 
     var body: some View {
         @Bindable var model = model
@@ -88,6 +90,8 @@ struct ListView: View {
                         Button("Scan a Pantry Item", systemImage: "barcode.viewfinder") { scanning = true }
                         Button("Send to AnyList", systemImage: "square.and.arrow.up") { Task { await sendToAnyList() } }
                         Button("Manage Pantry…", systemImage: "cabinet") { managingPantry = true }
+                        Button("Regulars…", systemImage: "basket") { showRegulars = true }
+                        Button("Stores…", systemImage: "storefront") { showStores = true }
                         Divider()
                         Button("Done Shopping", systemImage: "checkmark.circle") { model.clearBought() }
                     } label: {
@@ -101,6 +105,8 @@ struct ListView: View {
             .sheet(isPresented: $adding) { AddItemSheet() }
             .sheet(isPresented: $scanning) { ScanSheet() }
             .sheet(isPresented: $managingPantry) { PantrySheet() }
+            .sheet(isPresented: $showRegulars) { RegularsView() }
+            .sheet(isPresented: $showStores) { StoresView() }
             .sheet(isPresented: $choosingList) { ReminderListPicker { Task { await sendToAnyList() } } }
             .alert(anyListMessage ?? "", isPresented: Binding(get: { anyListMessage != nil }, set: { if !$0 { anyListMessage = nil } })) {
                 Button("OK", role: .cancel) {}

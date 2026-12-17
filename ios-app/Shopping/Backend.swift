@@ -263,3 +263,13 @@ struct Firestore {
         _ = try await send("POST", Self.root + ":commit", body: ["writes": writes.map(\.json)])
     }
 }
+
+extension FSWrite {
+    /// Writes a whole document. With replace false it must not exist yet.
+    static func create(_ doc: String, _ fields: [String: Any], replace: Bool = false) -> FSWrite {
+        let update: [String: Any] = ["name": Firestore.name(doc), "fields": fields.mapValues(FS.encode)]
+        var json: [String: Any] = ["update": update]
+        if !replace { json["currentDocument"] = ["exists": false] }
+        return FSWrite(json: json)
+    }
+}

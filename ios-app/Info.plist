@@ -3,7 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Shopping</string>
+	<string>Dinners</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Shows events from the calendars you pick under each day of the Meal Plan.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Shows events from the calendars you pick under each day of the Meal Plan.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Photograph aisle signs and pantry items to fill in their details.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

@@ -2,8 +2,8 @@
 // iOS Home Screen; it deliberately does NOT cache Firestore data or app
 // logic, so ratings/votes always reflect the live database rather than a
 // stale offline copy.
-const CACHE_NAME = "family-dinners-shell-v4";
-const SHELL_FILES = ["./", "./index.html", "./manifest.json", "./gmp.html", "./manifest-gmp.json"];
+const CACHE_NAME = "family-dinners-shell-v5";
+const SHELL_FILES = ["./", "./index.html", "./manifest.json", "./gmp.html", "./manifest-gmp.json", "./bmp.html", "./manifest-bmp.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

@@ -765,11 +765,19 @@ window.HOUSEHOLD = (function(){
   form.addEventListener("submit", async function(e){
     e.preventDefault();
     error.textContent = "";
+    button.disabled = true;
+    // Unlock pressed while the page is still connecting: wait for it (up to 15 seconds)
+    // instead of failing straight away.
+    for (var waited = 0; !window.FDSignIn && waited < 15000; waited += 250) {
+      if (waited === 0) error.textContent = "Connecting\u2026";
+      await new Promise(function(r){ setTimeout(r, 250); });
+    }
+    error.textContent = "";
     if (!window.FDSignIn) {
+      button.disabled = false;
       error.textContent = "Still connecting. Check your internet connection and try again.";
       return;
     }
-    button.disabled = true;
     try {
       await window.FDSignIn(input.value);
       input.value = "";

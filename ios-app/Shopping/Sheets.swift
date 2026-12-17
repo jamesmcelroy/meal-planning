@@ -107,11 +107,13 @@ struct AddItemSheet: View {
     }
 }
 
-/// Photograph a package: the barcode finds the exact product, which goes on the list as a regular.
+/// Scan a package's barcode live (no photo needed) to find the exact product, which goes on
+/// the list as a regular. No barcode, or no match: photograph the label and it's read on the phone.
 struct ScanSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var photographing = true
+    @State private var scanning = BarcodeScanner.isAvailable
+    @State private var photographing = false
     @State private var working = false
     @State private var product = Product()
     @State private var found = false
@@ -120,34 +122,24 @@ struct ScanSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if working {
-                    HStack { ProgressView(); Text("Looking up the product…") }
-                }
-                if found {
-                    if let s = product.imageURL, let url = URL(string: s) {
-                        Section {
-                            AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { ProgressView() }
-                                .frame(maxWidth: .infinity, maxHeight: 180)
+            Group {
+                if scanning {
+                    BarcodeScanner { code in Task { await lookup(code) } }
+                        .ignoresSafeArea(edges: .bottom)
+                        .overlay(alignment: .bottom) {
+                            VStack(spacing: 12) {
+                                Text("Point the camera at the barcode.")
+                                    .padding(.horizontal, 16).padding(.vertical, 8)
+                                    .background(.regularMaterial, in: Capsule())
+                                Button("Photograph the Label Instead", systemImage: "camera") {
+                                    scanning = false; photographing = true
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                            .padding(.bottom, 32)
                         }
-                    }
-                    Section {
-                        TextField("Brand", text: $product.brand)
-                        TextField("Product and variety", text: $product.name)
-                        TextField("Size", text: $product.size)
-                        Picker("Category", selection: $category) {
-                            ForEach(AppModel.regularCategories, id: \.self) { Text($0) }
-                        }
-                    } footer: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            if let note { Text(note) }
-                            if let code = product.barcode { Text("Barcode \(code)") }
-                            if !product.source.isEmpty { Text("Details from \(product.source).") }
-                        }
-                    }
-                }
-                Section {
-                    Button("Take Another Photo", systemImage: "camera") { photographing = true }
+                } else {
+                    form
                 }
             }
             .navigationTitle("Pantry Item")
@@ -160,22 +152,76 @@ struct ScanSheet: View {
                 }
             }
             .fullScreenCover(isPresented: $photographing) {
-                CameraPicker { image in Task { await identify(image) } }.ignoresSafeArea()
+                CameraPicker { image in Task { await readLabel(image) } }.ignoresSafeArea()
+            }
+            .onAppear { if !BarcodeScanner.isAvailable && !found { photographing = true } }
+        }
+    }
+
+    private var form: some View {
+        Form {
+            if working {
+                HStack { ProgressView(); Text("Looking up the product…") }
+            }
+            if found {
+                if let s = product.imageURL, let url = URL(string: s) {
+                    Section {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image): image.resizable().scaledToFit()
+                            case .failure: Label("No picture available", systemImage: "photo").foregroundStyle(.secondary)
+                            default: ProgressView()
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 60, maxHeight: 180)
+                    }
+                }
+                Section {
+                    TextField("Brand", text: $product.brand)
+                    TextField("Product and variety", text: $product.name)
+                    TextField("Size", text: $product.size)
+                    Picker("Category", selection: $category) {
+                        ForEach(AppModel.regularCategories, id: \.self) { Text($0) }
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let note { Text(note) }
+                        if let code = product.barcode { Text("Barcode \(code)") }
+                        if !product.source.isEmpty { Text("Details from \(product.source).") }
+                    }
+                }
+            }
+            Section {
+                if BarcodeScanner.isAvailable {
+                    Button("Scan Another Barcode", systemImage: "barcode.viewfinder") { found = false; scanning = true }
+                }
+                Button("Photograph the Label", systemImage: "camera") { photographing = true }
             }
         }
     }
 
-    private func identify(_ image: UIImage) async {
+    private func lookup(_ code: String) async {
+        scanning = false
+        working = true; found = false; note = nil
+        if let p = await ProductLookup.lookup(code) {
+            product = p
+        } else {
+            product = Product(barcode: code, source: "")
+            note = "This barcode isn't in the product databases. Type the details, or photograph the label."
+        }
+        found = true
+        working = false
+    }
+
+    private func readLabel(_ image: UIImage) async {
         working = true; found = false; note = nil
         let photo = await ProductLookup.readPhoto(image)
         if let code = photo.barcode, let p = await ProductLookup.lookup(code) {
             product = p
-            note = nil
         } else {
-            product = ProductLookup.guess(from: photo.labelLines, barcode: photo.barcode)
-            note = photo.barcode == nil
-                ? "No barcode in the photo, so this was read from the label. Check it, or photograph the barcode."
-                : "This barcode isn't in the product databases, so this was read from the label. Check it."
+            let keep = product.barcode
+            product = ProductLookup.guess(from: photo.labelLines, barcode: photo.barcode ?? keep)
+            note = "Read from the label. Check the details before adding."
         }
         found = true
         working = false

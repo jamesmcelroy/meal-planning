@@ -1,0 +1,14 @@
+---
+# GMP (Gage Meal Planner). GitHub Pages builds this page from index.html at
+# deploy time, so both apps always run the same code. The replacements below
+# only change the page's name, icon title and manifest, and mark the page as
+# the GMP household (index.html reads data-household to pick GMP's members,
+# sign-in account and data). Don't edit app code here; edit index.html.
+layout: null
+---
+{% capture app %}{% include_relative index.html %}{% endcapture %}{{ app
+  | replace: '<html lang="en" class="locked">', '<html lang="en" class="locked" data-household="gmp">'
+  | replace: '<title>Family Dinners</title>', '<title>GMP</title>'
+  | replace: '<link rel="manifest" href="manifest.json">', '<link rel="manifest" href="manifest-gmp.json">'
+  | replace: '<meta name="apple-mobile-web-app-title" content="Dinners">', '<meta name="apple-mobile-web-app-title" content="GMP">'
+}}

@@ -1,59 +1,116 @@
 rules_version = '2';
 
-// Security rules for the Family Dinners app's Firestore database.
+// Security rules for the Family Dinners and GMP (Gage Meal Planner) apps.
 //
-// This app has no login system (by design — it's a private family app with
-// a simple name picker, not real authentication). That means these rules
-// can't verify WHO is writing, only WHAT is being written. The tradeoff:
-// anyone who has your app's URL and Firebase config values (which are
-// public in the deployed site, by necessity) could technically write to
-// this database. That's an acceptable risk for a private family recipe app
-// with no sensitive data — but it does mean don't reuse this project or
-// these config values for anything containing real personal/financial data.
+// Each household signs in with one shared Firebase Authentication account
+// (Email/Password), and the password screen in the app is that sign-in. These
+// rules let only those two accounts in, so someone who finds the site or reads
+// its public code can't read or change anything without the password.
 //
-// These rules restrict writes to the two collections/shape the app
-// actually uses, so at least a stranger can't repurpose your database for
-// unrelated storage or spam it with arbitrary data.
+//   Family Dinners: family@family-dinners-d940f.firebaseapp.com, data at the top level
+//   GMP:            gmp@family-dinners-d940f.firebaseapp.com, data under households/gmp
+//
+// What's shared: the recipes added in either app (sharedRecipes), and each
+// household can read (not change) the other's votes. Everything else (ratings,
+// menu, Up next, removed recipes) belongs to one household.
+//
+// The rules still can't tell which PERSON in a household is using the app
+// (the name picker isn't a login), so "only James / only Gage sets the menu"
+// is enforced by the app, and here only as a check on what it sends.
+//
+// To publish: Firebase console > Firestore Database > Rules, paste this whole
+// file, Publish.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function isFamily() {
+      return request.auth != null
+          && request.auth.token.email == 'family@family-dinners-d940f.firebaseapp.com';
+    }
+    function isGmp() {
+      return request.auth != null
+          && request.auth.token.email == 'gmp@family-dinners-d940f.firebaseapp.com';
+    }
+    function isEither() {
+      return isFamily() || isGmp();
+    }
+    function myHousehold() {
+      return isFamily() ? 'family' : 'gmp';
+    }
+
+    // ---------- Family Dinners (top level) ----------
+
     match /ratings/{recipeId} {
-      allow read: if true;
-      allow write: if request.resource.data.keys().hasOnly(['people']);
+      allow read: if isFamily();
+      allow write: if isFamily() && request.resource.data.keys().hasOnly(['people']);
     }
 
     match /votes/{weekKey} {
-      allow read: if true;
-      allow write: if true;
+      allow read: if isEither();   // GMP shows the family's votes too
+      allow write: if isFamily();
     }
 
     match /menu/{dateKey} {
-      allow read: if true;
-      // Only James sets what's cooking each night. Since this app has no login
-      // system, this can't verify identity — it only enforces the app's own
-      // contract (the app never sends any other setBy value), the same
-      // no-real-auth tradeoff described up top.
-      allow write: if request.resource.data.keys().hasOnly(['recipeId', 'setBy', 'setAt'])
+      allow read: if isFamily();
+      allow write: if isFamily()
+                   && request.resource.data.keys().hasOnly(['recipeId', 'setBy', 'setAt'])
                    && request.resource.data.setBy == 'James';
     }
 
     match /queue/shared {
-      // Shared "up next" shortlist — anyone in the family can add or remove
-      // a recipe. This is intentionally open to everyone (unlike menu
-      // above), since choosing candidates for future meals is a shared
-      // activity, not something only James controls.
-      allow read: if true;
-      allow write: if true;
+      allow read, write: if isFamily();
     }
 
     match /recipeOverrides/{recipeId} {
-      // Per-recipe overrides — currently just "removed", used to dismiss a
-      // weekly candidate from the New tab (and bring it back later). Open
-      // to the whole family, same reasoning as queue above: deciding you're
-      // not interested in a candidate is a shared call, not just James's.
-      allow read: if true;
-      allow write: if request.resource.data.keys().hasOnly(['removed', 'removedBy', 'removedAt']);
+      allow read: if isFamily();
+      allow write: if isFamily()
+                   && request.resource.data.keys().hasOnly(['removed', 'removedBy', 'removedAt']);
+    }
+
+    // ---------- GMP (households/gmp) ----------
+
+    match /households/gmp/ratings/{recipeId} {
+      allow read: if isGmp();
+      allow write: if isGmp() && request.resource.data.keys().hasOnly(['people']);
+    }
+
+    match /households/gmp/votes/{weekKey} {
+      allow read: if isEither();   // Family Dinners shows GMP's votes too
+      allow write: if isGmp();
+    }
+
+    match /households/gmp/menu/{dateKey} {
+      allow read: if isGmp();
+      allow write: if isGmp()
+                   && request.resource.data.keys().hasOnly(['recipeId', 'setBy', 'setAt'])
+                   && request.resource.data.setBy == 'Gage';
+    }
+
+    match /households/gmp/queue/shared {
+      allow read, write: if isGmp();
+    }
+
+    match /households/gmp/recipeOverrides/{recipeId} {
+      allow read: if isGmp();
+      allow write: if isGmp()
+                   && request.resource.data.keys().hasOnly(['removed', 'removedBy', 'removedAt']);
+    }
+
+    // ---------- Shared by both ----------
+
+    // Recipes added with "Add a recipe" in either app. Both households see
+    // them; only the household that added one can delete it. No edits.
+    match /sharedRecipes/{recipeId} {
+      allow read: if isEither();
+      allow create: if isEither()
+                    && request.resource.data.keys().hasOnly(['name', 'category', 'minutes', 'url', 'notes',
+                                                             'ingredients', 'steps', 'addedBy', 'household', 'addedAt'])
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() > 0
+                    && request.resource.data.name.size() <= 120
+                    && request.resource.data.household == myHousehold();
+      allow delete: if isEither() && resource.data.household == myHousehold();
     }
 
     // Deny everything else by default.

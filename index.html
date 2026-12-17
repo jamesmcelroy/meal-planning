@@ -13,6 +13,37 @@
 <meta name="apple-mobile-web-app-title" content="Dinners">
 <meta name="theme-color" content="#f2f2f7">
 <script>
+// Which household this page serves. index.html is the McElroy family app.
+// gmp.html is built by GitHub Pages (Jekyll) from this same file and marks
+// <html data-household="gmp"> for GMP (Gage Meal Planner). Each household has
+// its own Firebase sign-in account and keeps its ratings, votes, menu, Up next
+// list and removed recipes under its own path in the same Firestore database
+// (the family's at the top level, GMP's under households/gmp). Both share the
+// recipes: the files in this repo plus the ones added in either app
+// (sharedRecipes). Each app also shows the other household's votes. Never put two opening curly braces
+// in a row, or an opening brace followed by a percent sign, anywhere in this
+// file: Jekyll reads it as a template when it builds gmp.html.
+window.HOUSEHOLD = (function(){
+  var all = {
+    family: {
+      id: "family", title: "Family Dinners", gateText: "Enter the family password to continue.",
+      members: ["James", "Roisin", "Colbie", "Bryce", "Gage"], menuOwner: "James",
+      email: "family@family-dinners-d940f.firebaseapp.com", dbPath: [],
+      storagePrefix: "familyDinners.", other: "gmp"
+    },
+    gmp: {
+      id: "gmp", title: "GMP", gateText: "Gage Meal Planner. Enter the GMP password to continue.",
+      members: ["Gage", "Wald", "Meghan"], menuOwner: "Gage",
+      email: "gmp@family-dinners-d940f.firebaseapp.com", dbPath: ["households", "gmp"],
+      storagePrefix: "gmp.", other: "family"
+    }
+  };
+  var h = all[document.documentElement.getAttribute("data-household")] || all.family;
+  h.other = all[h.other];
+  return h;
+})();
+</script>
+<script>
 // Appearance: "light", "dark" or "system" (default). Applied before the page
 // paints so there's no flash of the wrong theme. Saved per device.
 (function(){
@@ -390,6 +421,23 @@
   .recipe-dialog ul, .recipe-dialog ol{padding-left:22px;font-size:15px;line-height:21px}
   .recipe-dialog li{margin-bottom:6px}
   .recipe-dialog .rd-full{display:inline-block;margin-top:18px;color:var(--accent-blue);font-weight:600;font-size:15px}
+  .recipe-dialog .rd-added{font-size:13px;line-height:18px;color:var(--label-tertiary);margin-top:18px}
+  .recipe-dialog .rd-delete{display:block;margin-top:12px;color:var(--accent-red);font-size:15px;font-weight:600}
+  /* "Add a recipe" form (shown in the same dialog) */
+  .ar-form label{display:block;font-size:13px;line-height:18px;color:var(--label-secondary);margin:14px 0 6px}
+  .ar-form input, .ar-form select, .ar-form textarea{
+    width:100%;border:none;border-radius:10px;padding:10px 12px;font-size:16px;line-height:21px;font-family:inherit;
+    background:var(--surface-tertiary);color:var(--label);
+  } /* 16px keeps iOS from zooming in on focus */
+  .ar-form textarea{min-height:96px;resize:vertical}
+  .ar-form .ar-row{display:flex;gap:12px}
+  .ar-form .ar-row > div{flex:1;min-width:0}
+  .ar-form .ar-error{color:var(--accent-red);font-size:13px;line-height:18px;min-height:18px;margin-top:10px}
+  .ar-form .ar-save{margin-top:8px;background:var(--accent-blue);color:#ffffff}
+  .add-recipe-row{display:flex;justify-content:flex-end;margin:0 0 8px}
+  .vote-other{color:var(--accent-blue);white-space:nowrap}
+  .vote-card .meta-row{flex-wrap:wrap;row-gap:2px}
+  .chip-added{background:var(--accent-blue);color:#ffffff}
   .vote-count{
     display:flex;flex-direction:column;align-items:center;gap:4px;min-width:44px;
   }
@@ -659,9 +707,10 @@
 <body>
 
 <div id="passwordGate">
-  <h2>McElroy Family Dinners</h2>
-  <p>Enter the family password to continue.</p>
+  <h2 id="gateTitle">McElroy Family Dinners</h2>
+  <p id="gateText">Enter the family password to continue.</p>
   <form id="gateForm" autocomplete="on">
+    <input type="text" name="username" id="gateUser" autocomplete="username" hidden>
     <input type="password" id="gatePassword" name="password" autocomplete="current-password" placeholder="Password" autocapitalize="off" autocorrect="off" spellcheck="false">
     <button type="submit" id="gateSubmit">Unlock</button>
     <div id="gateError"></div>
@@ -669,49 +718,65 @@
 </div>
 
 <script>
-// Simple front-door deterrent, not real security: this only hides the page
-// behind a shared password so a stranger who stumbles on the URL can't see
-// it at a glance. It does NOT protect the underlying Firestore data, which
-// stays reachable by anyone who knows the project ID regardless of this
-// gate -- GitHub Pages has no server to enforce that, only the browser.
-// The password itself isn't stored here, only its SHA-256 hash, so it's not
-// sitting in plain text in the page source.
+// Sign-in screen. The password is checked by Firebase Authentication: each
+// household has one shared account (HOUSEHOLD.email), and the database's
+// security rules only let that account read or write its household's data.
+// Firebase remembers the sign-in on this device, so people type the password
+// once per device. The module script below does the actual sign-in
+// (window.FDSignIn) and calls FDGate.reveal() / FDGate.lock() as the sign-in
+// state changes. A "signedIn" hint in localStorage lets a signed-in device
+// skip the gate on load instead of flashing it while Firebase starts up.
 (function(){
-  var STORAGE_KEY = "mealAppUnlocked";
-  var PASSWORD_HASH = "7057709fcc2a486d031dd7767dea2da7bf609b749f4e1e015993eead3f0597c6";
+  var H = window.HOUSEHOLD;
+  var HINT_KEY = H.storagePrefix + "signedIn";
   var gate = document.getElementById("passwordGate");
   var form = document.getElementById("gateForm");
   var input = document.getElementById("gatePassword");
   var error = document.getElementById("gateError");
+  var button = document.getElementById("gateSubmit");
+  document.getElementById("gateTitle").textContent = H.title;
+  document.getElementById("gateText").textContent = H.gateText;
+  document.getElementById("gateUser").value = H.email;
 
   function reveal(){
+    try { localStorage.setItem(HINT_KEY, "yes"); } catch(e) {}
     document.documentElement.classList.remove("locked");
     gate.classList.add("hidden");
   }
-  function unlock(){
-    try { localStorage.setItem(STORAGE_KEY, "yes"); } catch(e) {}
-    reveal();
+  function lock(){
+    try { localStorage.removeItem(HINT_KEY); } catch(e) {}
+    document.documentElement.classList.add("locked");
+    gate.classList.remove("hidden");
   }
+  window.FDGate = { reveal: reveal, lock: lock };
   try {
-    if (localStorage.getItem(STORAGE_KEY) === "yes") reveal();
+    if (localStorage.getItem(HINT_KEY) === "yes") {
+      document.documentElement.classList.remove("locked");
+      gate.classList.add("hidden");
+    }
   } catch(e) {}
-
-  async function sha256Hex(text){
-    var data = new TextEncoder().encode(text);
-    var hashBuffer = await crypto.subtle.digest("SHA-256", data);
-    return Array.from(new Uint8Array(hashBuffer)).map(function(b){ return b.toString(16).padStart(2, "0"); }).join("");
-  }
 
   form.addEventListener("submit", async function(e){
     e.preventDefault();
     error.textContent = "";
-    var hash = await sha256Hex(input.value);
-    if (hash === PASSWORD_HASH) {
-      unlock();
-    } else {
-      error.textContent = "That's not it \u2014 try again.";
+    if (!window.FDSignIn) {
+      error.textContent = "Still connecting. Check your internet connection and try again.";
+      return;
+    }
+    button.disabled = true;
+    try {
+      await window.FDSignIn(input.value);
+      input.value = "";
+      reveal();
+    } catch (err) {
+      var code = err && err.code || "";
+      if (code === "auth/network-request-failed") error.textContent = "Can't reach the server. Check your internet connection.";
+      else if (code === "auth/too-many-requests") error.textContent = "Too many tries. Wait a few minutes and try again.";
+      else error.textContent = "That's not it \u2014 try again.";
       input.value = "";
       input.focus();
+    } finally {
+      button.disabled = false;
     }
   });
 })();
@@ -749,8 +814,11 @@
 </div>
 
 <script type="module">
-const FAMILY_MEMBERS = ["James", "Roisin", "Colbie", "Bryce", "Gage"];
-const MENU_OWNER = "James"; // only this person can set what's cooking each night
+const HOUSEHOLD = window.HOUSEHOLD;
+const FAMILY_MEMBERS = HOUSEHOLD.members;
+const MENU_OWNER = HOUSEHOLD.menuOwner; // only this person can set what's cooking each night
+const USER_STORAGE = HOUSEHOLD.storagePrefix + "user";
+document.querySelector("header.top h1").textContent = HOUSEHOLD.title;
 
 // Firebase is loaded dynamically and lazily so that a network hiccup or a
 // blocked CDN doesn't take down the whole app — the name picker, recipe
@@ -759,12 +827,19 @@ const MENU_OWNER = "James"; // only this person can set what's cooking each nigh
 let db = null;
 let fb = null; // holds { doc, setDoc, onSnapshot, collection }
 let firebaseStatus = "connecting"; // "connecting" | "connected" | "unavailable"
+let listening = false;
+
+// This household's collections and documents. The family's live at the top
+// level of the database; GMP's under households/gmp (HOUSEHOLD.dbPath).
+const col = (name) => fb.collection(db, ...HOUSEHOLD.dbPath, name);
+const docRef = (name, id) => fb.doc(db, ...HOUSEHOLD.dbPath, name, id);
 
 async function initFirebase() {
   try {
-    const [{ initializeApp }, firestoreMod, { firebaseConfig }] = await Promise.all([
+    const [{ initializeApp }, firestoreMod, authMod, { firebaseConfig }] = await Promise.all([
       import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
       import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"),
+      import("https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js"),
       import("./firebase-config.js")
     ]);
     if (firebaseConfig.apiKey === "YOUR_API_KEY") {
@@ -773,16 +848,39 @@ async function initFirebase() {
       render();
       return;
     }
-    const fbApp = initializeApp(firebaseConfig);
+    // Each household uses its own named Firebase app, so a browser can stay
+    // signed in to both Family Dinners and GMP at once (Firebase keeps one
+    // sign-in per app name). The family app keeps the default name.
+    const fbApp = HOUSEHOLD.id === "family" ? initializeApp(firebaseConfig) : initializeApp(firebaseConfig, HOUSEHOLD.id);
     db = firestoreMod.getFirestore(fbApp);
     fb = firestoreMod;
+    const auth = authMod.getAuth(fbApp);
+    window.FDSignIn = (password) => authMod.signInWithEmailAndPassword(auth, HOUSEHOLD.email, password);
     firebaseStatus = "connected";
-    listenToRatings();
-    listenToVotes();
-    listenToMenu();
-    listenToQueue();
-    listenToOverrides();
-    render();
+    // The database only answers this household's signed-in account, so the
+    // live listeners start once Firebase confirms the sign-in.
+    authMod.onAuthStateChanged(auth, (user) => {
+      if (user && user.email === HOUSEHOLD.email) {
+        window.FDGate.reveal();
+        if (!listening) {
+          listening = true;
+          listenToRatings();
+          listenToVotes();
+          listenToMenu();
+          listenToQueue();
+          listenToOverrides();
+          listenToSharedRecipes();
+          listenToOtherVotes();
+        }
+      } else if (user) {
+        // Signed in to the other household's account (shouldn't happen,
+        // since each page only signs in to its own); sign out and ask again.
+        authMod.signOut(auth);
+      } else {
+        window.FDGate.lock();
+      }
+      render();
+    });
   } catch (e) {
     console.error("Firebase failed to load — app will run in read-only/offline mode.", e);
     firebaseStatus = "unavailable";
@@ -791,8 +889,11 @@ async function initFirebase() {
 }
 
 // ---------- State ----------
-let currentUser = localStorage.getItem("familyDinners.user") || null;
-let recipesIndex = [];       // from recipes.json
+let currentUser = localStorage.getItem(USER_STORAGE) || null;
+let recipesIndex = [];       // recipes.json + recipes added in either app
+let baseRecipesIndex = [];   // from recipes.json
+let sharedRecipes = {};      // id -> recipe added in either app (sharedRecipes collection)
+let otherVotes = {};         // weekKey -> { recipeId: [personNames] } from the other household (read-only)
 let recipeDetails = {};      // file -> parsed recipe object
 let ratings = {};            // recipeId -> { personName: {stars, comment} }
 let votes = {};              // weekKey -> { recipeId: [personNames] }
@@ -863,7 +964,7 @@ function dateKeyPlusDays(n) {
 // (MAX_DAYS_BACK) to look at or fill in recent nights; it's remembered on
 // this device. A saved start older than that falls back to today, so the
 // plan never gets stuck showing old days.
-const WEEK_START_STORAGE = "familyDinners.weekStart";
+const WEEK_START_STORAGE = HOUSEHOLD.storagePrefix + "weekStart";
 const MAX_DAYS_BACK = 7;
 const EARLIEST_START_KEY = addDaysToKey(TODAY_KEY, -MAX_DAYS_BACK);
 let weekStartKey = (() => {
@@ -954,9 +1055,10 @@ function recipeIdFromFile(file) {
 async function loadRecipes() {
   const res = await fetch("recipes.json", {cache: "no-store"});
   const data = await res.json();
-  recipesIndex = data.recipes.filter(r => r.status !== "retired");
+  baseRecipesIndex = data.recipes.filter(r => r.status !== "retired");
+  rebuildRecipesIndex();
 
-  await Promise.all(recipesIndex.map(async (entry) => {
+  await Promise.all(baseRecipesIndex.map(async (entry) => {
     try {
       const html = await (await fetch(entry.file, {cache: "no-store"})).text();
       const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
@@ -970,10 +1072,142 @@ async function loadRecipes() {
   }));
 }
 
+// ---------- Recipes added in the apps ----------
+// Shared by both households (top-level sharedRecipes collection). Each one
+// becomes a recipe entry like the repo's files, with "added-<id>" standing in
+// for the file name, so ratings, votes, the planner and Up next all work the
+// same way. Only the household that added a recipe can delete it.
+const ADDED_PREFIX = "added-";
+const isSafeUrl = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
+
+function rebuildRecipesIndex() {
+  const added = Object.entries(sharedRecipes)
+    .filter(([, r]) => r && r.name)
+    .map(([id, r]) => {
+      const file = ADDED_PREFIX + id;
+      recipeDetails[file] = {
+        name: r.name,
+        description: r.notes || "",
+        recipeIngredient: Array.isArray(r.ingredients) ? r.ingredients : [],
+        recipeInstructions: Array.isArray(r.steps) ? r.steps : [],
+        totalTime: r.minutes ? `PT${r.minutes}M` : undefined,
+      };
+      return { file, status: "active", category: r.category || "", temp: "hot", tags: [],
+               added: true, docId: id, url: isSafeUrl(r.url) ? r.url : "", addedBy: r.addedBy || "", household: r.household || "" };
+    });
+  recipesIndex = [...baseRecipesIndex, ...added];
+}
+
+function householdTitle(id) {
+  if (id === HOUSEHOLD.id) return HOUSEHOLD.title;
+  if (id === HOUSEHOLD.other.id) return HOUSEHOLD.other.title;
+  return "";
+}
+
+function listenToSharedRecipes() {
+  if (!db) return;
+  fb.onSnapshot(fb.collection(db, "sharedRecipes"), (snap) => {
+    sharedRecipes = {};
+    snap.forEach(docSnap => { sharedRecipes[docSnap.id] = docSnap.data(); });
+    rebuildRecipesIndex();
+    render();
+  }, (err) => console.error("shared recipes listener error", err));
+}
+
+function listenToOtherVotes() {
+  if (!db) return;
+  fb.onSnapshot(fb.collection(db, ...HOUSEHOLD.other.dbPath, "votes"), (snap) => {
+    otherVotes = {};
+    snap.forEach(docSnap => { otherVotes[docSnap.id] = docSnap.data(); });
+    render();
+  }, (err) => console.error("other household votes listener error", err));
+}
+
+async function addSharedRecipe(data) {
+  if (!db) throw new Error("Not connected");
+  await fb.addDoc(fb.collection(db, "sharedRecipes"), {
+    ...data, addedBy: currentUser, household: HOUSEHOLD.id, addedAt: new Date().toISOString()
+  });
+}
+
+async function deleteSharedRecipe(docId) {
+  if (!db) { alert("Not connected — this can't be saved right now. Check your internet connection."); return; }
+  await fb.deleteDoc(fb.doc(db, "sharedRecipes", docId));
+}
+
+function linesOf(text) {
+  return String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 60).map(l => l.slice(0, 500));
+}
+
+function openAddRecipe() {
+  const dialog = document.getElementById("recipeDialog");
+  if (!dialog) return;
+  const catOpts = CATEGORY_FILTERS.map(f => `<option value="${f.value}">${escapeHtml(f.label)}</option>`).join("");
+  dialog.innerHTML = `
+    <div class="rd-head">
+      <h2 id="recipeDialogTitle">Add a recipe</h2>
+      <button type="button" class="rd-close" data-close-recipe aria-label="Close">✕</button>
+    </div>
+    <form class="rd-body ar-form" id="addRecipeForm" novalidate>
+      <p class="rd-desc">It shows up in both ${escapeHtml(HOUSEHOLD.title)} and ${escapeHtml(HOUSEHOLD.other.title)}.</p>
+      <label for="arName">Name</label>
+      <input id="arName" name="name" maxlength="120" autocomplete="off">
+      <div class="ar-row">
+        <div><label for="arCategory">Category</label>
+          <select id="arCategory" name="category"><option value="">Choose…</option>${catOpts}</select></div>
+        <div><label for="arMinutes">Minutes (optional)</label>
+          <input id="arMinutes" name="minutes" type="number" min="1" max="1440" inputmode="numeric"></div>
+      </div>
+      <label for="arUrl">Link to the recipe (optional)</label>
+      <input id="arUrl" name="url" type="url" maxlength="500" placeholder="https://" autocapitalize="off" autocorrect="off">
+      <label for="arIngredients">Ingredients, one per line (optional)</label>
+      <textarea id="arIngredients" name="ingredients"></textarea>
+      <label for="arSteps">Steps, one per line (optional)</label>
+      <textarea id="arSteps" name="steps"></textarea>
+      <label for="arNotes">Notes (optional)</label>
+      <textarea id="arNotes" name="notes" maxlength="1000"></textarea>
+      <div class="ar-error" id="arError" role="alert"></div>
+      <button type="submit" class="queue-btn ar-save">Save recipe</button>
+    </form>`;
+  dialog.querySelector("[data-close-recipe]").onclick = () => dialog.close();
+  dialog.onclose = null;
+  const form = dialog.querySelector("#addRecipeForm");
+  const error = dialog.querySelector("#arError");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    error.textContent = "";
+    const name = form.name.value.trim();
+    const category = form.category.value;
+    const minutes = parseInt(form.minutes.value, 10);
+    const url = form.url.value.trim();
+    if (!name) { error.textContent = "Give the recipe a name."; form.name.focus(); return; }
+    if (!category) { error.textContent = "Pick a category."; form.category.focus(); return; }
+    if (url && !isSafeUrl(url)) { error.textContent = "The link should start with https://"; form.url.focus(); return; }
+    const data = { name, category, notes: form.notes.value.trim().slice(0, 1000),
+                   ingredients: linesOf(form.ingredients.value), steps: linesOf(form.steps.value) };
+    if (minutes > 0 && minutes <= 1440) data.minutes = minutes;
+    if (url) data.url = url;
+    const button = form.querySelector(".ar-save");
+    button.disabled = true;
+    try {
+      await addSharedRecipe(data);
+      dialog.close();
+    } catch (err) {
+      console.error("add recipe failed", err);
+      error.textContent = "Couldn't save it. Check your internet connection and try again.";
+    } finally {
+      button.disabled = false;
+    }
+  };
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  form.name.focus({ preventScroll: true });
+}
+
 // ---------- Firestore live sync ----------
 function listenToRatings() {
   if (!db) return;
-  fb.onSnapshot(fb.collection(db, "ratings"), (snap) => {
+  fb.onSnapshot(col("ratings"), (snap) => {
     ratings = {};
     snap.forEach(docSnap => {
       ratings[docSnap.id] = docSnap.data().people || {};
@@ -989,7 +1223,7 @@ function listenToRatings() {
 
 function listenToVotes() {
   if (!db) return;
-  fb.onSnapshot(fb.collection(db, "votes"), (snap) => {
+  fb.onSnapshot(col("votes"), (snap) => {
     votes = {};
     snap.forEach(docSnap => {
       votes[docSnap.id] = docSnap.data();
@@ -1000,7 +1234,7 @@ function listenToVotes() {
 
 function listenToMenu() {
   if (!db) return;
-  fb.onSnapshot(fb.collection(db, "menu"), (snap) => {
+  fb.onSnapshot(col("menu"), (snap) => {
     menu = {};
     snap.forEach(docSnap => {
       menu[docSnap.id] = docSnap.data();
@@ -1013,7 +1247,7 @@ function listenToQueue() {
   if (!db) return;
   // The shared queue lives in a single doc (queue/shared) since it's an
   // unordered shortlist, not scoped to a week like votes.
-  fb.onSnapshot(fb.doc(db, "queue", "shared"), (docSnap) => {
+  fb.onSnapshot(docRef("queue", "shared"), (docSnap) => {
     queue = docSnap.exists() ? (docSnap.data() || {}) : {};
     render();
   }, (err) => console.error("queue listener error", err));
@@ -1024,7 +1258,7 @@ function listenToOverrides() {
   // Per-recipe overrides (currently just "removed") keyed like ratings, so
   // dismissing a candidate from the New tab is instant and shared by the
   // whole family without needing a new recipes.json push.
-  fb.onSnapshot(fb.collection(db, "recipeOverrides"), (snap) => {
+  fb.onSnapshot(col("recipeOverrides"), (snap) => {
     overrides = {};
     snap.forEach(docSnap => {
       overrides[docSnap.id] = docSnap.data();
@@ -1040,7 +1274,7 @@ async function setRating(recipeId, stars, comment) {
   if (!currentUser) return;
   if (!db) { alert("Not connected — ratings can't be saved right now. Check your internet connection."); return; }
   if (stars) ratedThisVisit.add(recipeId);
-  const ref = fb.doc(db, "ratings", recipeId);
+  const ref = docRef("ratings", recipeId);
   const existing = ratings[recipeId] || {};
   const updated = {
     ...existing,
@@ -1056,7 +1290,7 @@ async function setRating(recipeId, stars, comment) {
 async function toggleVote(recipeId) {
   if (!currentUser) return;
   if (!db) { alert("Not connected — votes can't be saved right now. Check your internet connection."); return; }
-  const ref = fb.doc(db, "votes", CURRENT_WEEK);
+  const ref = docRef("votes", CURRENT_WEEK);
   const weekVotes = votes[CURRENT_WEEK] || {};
   const current = weekVotes[recipeId] || [];
   const already = current.includes(currentUser);
@@ -1070,7 +1304,7 @@ async function setTonightRecipe(dateKey, recipeId) {
   if (!currentUser) return;
   if (currentUser !== MENU_OWNER) return; // only MENU_OWNER can set what's cooking each night
   if (!db) { alert("Not connected — the menu can't be saved right now. Check your internet connection."); return; }
-  const ref = fb.doc(db, "menu", dateKey);
+  const ref = docRef("menu", dateKey);
   if (!recipeId) {
     await fb.setDoc(ref, { recipeId: null, setBy: currentUser, setAt: new Date().toISOString() }, { merge: true });
     return;
@@ -1097,7 +1331,7 @@ function assignRecipeToDay(recipeId, dateKey) {
 async function toggleQueue(recipeId) {
   if (!currentUser) return;
   if (!db) { alert("Not connected — the list can't be saved right now. Check your internet connection."); return; }
-  const ref = fb.doc(db, "queue", "shared");
+  const ref = docRef("queue", "shared");
   if (queue[recipeId]) {
     // Anyone can remove any entry — it's a shared shortlist, not a personal one.
     const updated = { ...queue };
@@ -1113,7 +1347,7 @@ async function toggleQueue(recipeId) {
 async function setRemoved(recipeId, removed) {
   if (!currentUser) return;
   if (!db) { alert("Not connected — this can't be saved right now. Check your internet connection."); return; }
-  const ref = fb.doc(db, "recipeOverrides", recipeId);
+  const ref = docRef("recipeOverrides", recipeId);
   await fb.setDoc(ref, {
     removed,
     removedBy: currentUser,
@@ -1343,6 +1577,7 @@ function originChipHtml(entry) {
   // "New" = found via the weekly recipe search, not yet in the family's
   // AnyList collection. Everything else ("active" or "unproven") came
   // from AnyList at some point, cooked or not, so it counts as "Existing".
+  if (entry.added) return `<span class="origin-chip chip-added">Added</span>`;
   const isNew = entry.status === "candidate";
   return `<span class="origin-chip ${isNew ? "chip-new" : "chip-existing"}">${isNew ? "New" : "Existing"}</span>`;
 }
@@ -1353,13 +1588,14 @@ function voteCardHtml(entry, weekVotes, untested) {
   if (!recipe) return "";
   const count = (weekVotes[id] || []).length;
   const iVoted = (weekVotes[id] || []).includes(currentUser);
+  const otherCount = ((otherVotes[CURRENT_WEEK] || {})[id] || []).length;
   const mins = iso8601ToMinutes(recipe.totalTime);
   const ratingLabel = untested ? "Not yet tried" : (avgStars(id) ? "★ " + avgStars(id).toFixed(1) : "Not yet rated");
   return `
     <div class="card vote-card">
       <div class="info">
         <h3><button type="button" class="card-title-link" data-open-recipe="${escapeHtml(entry.file)}" aria-haspopup="dialog" aria-label="${escapeHtml(recipe.name)}, view recipe">${escapeHtml(recipe.name)}<span class="chev" aria-hidden="true">›</span></button></h3>
-        <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${ratingLabel}</span></div>
+        <div class="meta-row">${mins ? `<span>${mins} min</span>` : ""}<span>${ratingLabel}</span>${otherCount ? `<span class="vote-other">${escapeHtml(HOUSEHOLD.other.title)}: ${otherCount} ${otherCount === 1 ? "vote" : "votes"}</span>` : ""}</div>
       </div>
       <div class="vote-count">
         <button class="vote-btn ${iVoted ? "voted" : ""}" data-vote="${id}" aria-pressed="${iVoted}" aria-label="Vote for ${escapeHtml(recipe.name)}, ${count} vote${count === 1 ? "" : "s"}">${iVoted ? "✓" : "+"}</button>
@@ -1388,14 +1624,28 @@ function recipeStepsHtml(instructions) {
   ).join("")}</ol>`;
 }
 
+function recipeLinksHtml(file) {
+  const entry = recipesIndex.find(e => e.file === file);
+  if (!entry || !entry.added) return `<a class="rd-full" href="${escapeHtml(file)}">Open the full recipe page</a>`;
+  const from = householdTitle(entry.household);
+  return (entry.url ? `<a class="rd-full" href="${escapeHtml(entry.url)}" target="_blank" rel="noopener noreferrer">Open the original recipe</a>` : "") +
+    `<p class="rd-added">Added by ${escapeHtml(entry.addedBy || "someone")}${from ? ` in ${escapeHtml(from)}` : ""}</p>` +
+    (entry.household === HOUSEHOLD.id ? `<button type="button" class="rd-delete" data-delete-added="${escapeHtml(entry.docId)}">Delete this recipe</button>` : "");
+}
+
 let recipeDialogOpener = null; // file of the recipe whose name opened the dialog, to return focus
+
+function otherVotesLabel(id) {
+  const n = ((otherVotes[CURRENT_WEEK] || {})[id] || []).length;
+  return n ? ` · ${escapeHtml(HOUSEHOLD.other.title)}: ${n}` : "";
+}
 
 function recipeVoteBarHtml(id) {
   const list = (votes[CURRENT_WEEK] || {})[id] || [];
   const iVoted = list.includes(currentUser);
   const n = list.length;
   return `<button type="button" class="rd-vote${iVoted ? " voted" : ""}" data-dialog-vote="${id}" aria-pressed="${iVoted}">${iVoted ? "✓ Voted" : "+ Vote for this"}</button>
-    <span class="rd-vote-count">${n} vote${n === 1 ? "" : "s"} this week</span>`;
+    <span class="rd-vote-count">${n} vote${n === 1 ? "" : "s"} this week${otherVotesLabel(id)}</span>`;
 }
 
 function refreshRecipeDialogVote() {
@@ -1424,10 +1674,16 @@ function openRecipe(file, { withVote = false } = {}) {
       ${recipe.description ? `<p class="rd-desc">${escapeHtml(recipe.description)}</p>` : ""}
       ${ingredients.length ? `<h3>Ingredients</h3><ul class="rd-ingredients">${ingredients.map(i => `<li>${escapeHtml(i)}</li>`).join("")}</ul>` : ""}
       ${recipeStepsHtml(recipe.recipeInstructions)}
-      <a class="rd-full" href="${escapeHtml(file)}">Open the full recipe page</a>
+      ${recipeLinksHtml(file)}
     </div>
     ${withVote ? `<div class="rd-votebar" data-recipe-id="${id}">${recipeVoteBarHtml(id)}</div>` : ""}`;
   dialog.querySelector("[data-close-recipe]").onclick = () => dialog.close();
+  const del = dialog.querySelector("[data-delete-added]");
+  if (del) del.onclick = async () => {
+    if (!confirm(`Delete "${recipe.name}" from both apps?`)) return;
+    await deleteSharedRecipe(del.dataset.deleteAdded);
+    dialog.close();
+  };
   const voteBar = dialog.querySelector(".rd-votebar");
   if (voteBar) voteBar.onclick = async (e) => {
     const btn = e.target.closest("[data-dialog-vote]");
@@ -1724,6 +1980,7 @@ function renderRecipesView() {
   if (anyFilterActive) html += `<span class="filter-clear" data-clear-filters>Clear filters</span>`;
   html += `</div>`;
 
+  html += `<div class="add-recipe-row"><button type="button" class="queue-btn" data-add-recipe>+ Add a recipe</button></div>`;
   html += upNextSectionHtml();
 
   const q = searchQuery.trim().toLowerCase();
@@ -2011,6 +2268,9 @@ function attachHandlers() {
   document.querySelectorAll("[data-open-recipe]").forEach(btn => {
     btn.onclick = () => openRecipe(btn.dataset.openRecipe, { withVote: !!btn.closest(".vote-card") });
   });
+  document.querySelectorAll("[data-add-recipe]").forEach(btn => {
+    btn.onclick = () => openAddRecipe();
+  });
   document.querySelectorAll("[data-vote]").forEach(btn => {
     btn.onclick = () => toggleVote(btn.dataset.vote);
   });
@@ -2143,7 +2403,7 @@ function renderNamePicker() {
   list.querySelectorAll("button").forEach(btn => {
     btn.onclick = () => {
       currentUser = btn.dataset.name;
-      localStorage.setItem("familyDinners.user", currentUser);
+      localStorage.setItem(USER_STORAGE, currentUser);
       showApp();
     };
   });
@@ -2158,7 +2418,7 @@ function showApp() {
 
 function switchUser() {
   currentUser = null;
-  localStorage.removeItem("familyDinners.user");
+  localStorage.removeItem(USER_STORAGE);
   document.getElementById("app").style.display = "none";
   document.getElementById("namePicker").style.display = "flex";
   notifyMacApp();

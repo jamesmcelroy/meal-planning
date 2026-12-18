@@ -238,6 +238,8 @@ struct CookingView: View {
                 if let plan {
                     if tab == "ingredients" { ingredients(plan) } else { steps(plan) }
                 }
+                // Done Cooking is only on the Steps tab, at the end of the steps and notes.
+                if tab == "steps" {
                 Section {
                     Button {
                         session.finish()
@@ -250,6 +252,7 @@ struct CookingView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .accessibilityHint("Clears every check and timer and closes the cooking view.")
+                }
                 }
             }
             .navigationTitle(r?.name ?? "Cooking")

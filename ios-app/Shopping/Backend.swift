@@ -22,7 +22,7 @@ struct BackendError: LocalizedError {
 // MARK: - Keychain (keeps the sign-in between launches)
 
 enum Keychain {
-    static let service = "info.jamesmcelroy.familydinners.shopping"
+    static let service = "info.jamesmcelroy.familydinners"
     static func get(_ key: String) -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: key, kSecReturnData as String: true]
@@ -261,5 +261,15 @@ struct Firestore {
     func commit(_ writes: [FSWrite]) async throws {
         guard !writes.isEmpty else { return }
         _ = try await send("POST", Self.root + ":commit", body: ["writes": writes.map(\.json)])
+    }
+}
+
+extension FSWrite {
+    /// Writes a whole document. With replace false it must not exist yet.
+    static func create(_ doc: String, _ fields: [String: Any], replace: Bool = false) -> FSWrite {
+        let update: [String: Any] = ["name": Firestore.name(doc), "fields": fields.mapValues(FS.encode)]
+        var json: [String: Any] = ["update": update]
+        if !replace { json["currentDocument"] = ["exists": false] }
+        return FSWrite(json: json)
     }
 }

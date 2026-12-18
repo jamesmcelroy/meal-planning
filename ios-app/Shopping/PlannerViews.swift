@@ -129,9 +129,12 @@ extension Color {
 struct StarsText: View {
     let stars: Int
     var body: some View {
+        Self.text(stars).accessibilityLabel("\(stars) of 5 stars")
+    }
+    /// Five star symbols in star orange, to join with other Text.
+    static func text(_ stars: Int) -> Text {
         (1...5).reduce(Text("")) { t, n in t + Text(Image(systemName: n <= stars ? "star.fill" : "star")) }
             .foregroundStyle(Color.star)
-            .accessibilityLabel("\(stars) of 5 stars")
     }
 }
 
@@ -305,18 +308,30 @@ struct MealPlanView: View {
         }
     }
 
+    /// Figma 1d: a night you rated stays, with your stars and Change; one you haven't says so, with Rate.
     private func rateRow(_ e: RecipeEntry, key: String) -> some View {
-        AdaptiveStack {
+        let name = planner.info[e.file]?.name ?? e.id
+        let stars = planner.myStars(night: key)
+        return AdaptiveStack {
             Thumb(entry: e, size: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(planner.info[e.file]?.name ?? e.id)
-                Text(Day.short(key)).font(.subheadline).foregroundStyle(.secondary)
+                Text(name)
+                Group {
+                    if let stars {
+                        (Text(Day.short(key) + " · ").foregroundStyle(.secondary) + StarsText.text(stars))
+                            .accessibilityLabel(Day.short(key) + ", your rating, \(stars) star\(stars == 1 ? "" : "s")")
+                    } else {
+                        Text(Day.short(key) + " · Not rated yet").foregroundStyle(.secondary)
+                    }
+                }
+                .font(.subheadline)
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button("Rate") { rating = RateTarget(id: e.id, dateKey: key) }
+            Button(stars == nil ? "Rate" : "Change") { rating = RateTarget(id: e.id, dateKey: key, changing: stars != nil) }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Rate \(planner.info[e.file]?.name ?? e.id)")
-                .accessibilityInputLabels(["Rate", "Rate \(planner.info[e.file]?.name ?? e.id)"])
+                .accessibilityLabel(stars == nil ? "Rate \(name)" : "Change your rating of \(name)")
+                .accessibilityInputLabels(stars == nil ? ["Rate", "Rate \(name)"] : ["Change", "Change \(name)"])
         }
     }
 }
@@ -638,6 +653,9 @@ struct RecipeDetailView: View {
                     }
                 }
             }
+            if planner.recipe(id)?.notes != nil || !(planner.familyNotes[id] ?? []).isEmpty {
+                Section("Notes") { NotesRows(id: id) }
+            }
             let mine = planner.myRatings(id).filter { $0.0 != planner.currentUser }
             let others = planner.otherRatings(id)
             if !mine.isEmpty || !others.isEmpty {
@@ -658,13 +676,12 @@ struct RecipeDetailView: View {
                     }
                 }
             }
-            Section {
-                if let e, e.added {
+            // Figma 4c: no link to the web page (Share still sends it); added recipes keep their original.
+            if let e, e.added {
+                Section {
                     if let u = e.url.flatMap(URL.init(string:)) { Link("Open the Original Recipe", destination: u) }
                     Text("Added by \(e.addedBy ?? "someone")" + (e.household == planner.household.id ? "" : " in \(e.household?.uppercased() ?? "another app")"))
                         .foregroundStyle(.secondary)
-                } else if let u = pageURL {
-                    Link("Open the Full Recipe Page", destination: u)
                 }
             }
         }
@@ -712,9 +729,137 @@ struct RecipeDetailView: View {
     }
 }
 
+// MARK: - Notes
+
+/// The rows of a Notes section (Figma 4c, 7c to 7j): the recipe's own note first ("From the recipe",
+/// links open in Safari), then the family's notes, oldest first ("Mom · Dec 10"). Only your own
+/// notes show Edit. With `canAdd`, an Add a Note row ends the section.
+struct NotesRows: View {
+    @Environment(PlannerModel.self) private var planner
+    let id: String
+    var canAdd = false
+    @State private var adding = false
+    @State private var editing: FamilyNote?
+
+    var body: some View {
+        if let n = planner.recipe(id)?.notes {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Self.attributed(n))
+                Text("From the recipe").font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        ForEach(planner.familyNotes[id] ?? []) { note in
+            if note.author == planner.currentUser {
+                Button { editing = note } label: {
+                    HStack(spacing: 8) {
+                        noteText(note)
+                        Spacer(minLength: 0)
+                        Text("Edit").foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(note.text + ". " + note.byline.replacingOccurrences(of: " · ", with: ", "))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Edit your note.")
+                .accessibilityInputLabels(["Edit", "Edit note"])
+                .sheet(isPresented: Binding(get: { editing?.id == note.id }, set: { if !$0 { editing = nil } })) {
+                    NoteSheet(recipeID: id, note: note)
+                }
+            } else {
+                noteText(note).accessibilityElement(children: .combine)
+            }
+        }
+        if canAdd {
+            Button("Add a Note") { adding = true }
+                .accessibilityInputLabels(["Add a Note", "Add Note", "Note"])
+                .sheet(isPresented: $adding) { NoteSheet(recipeID: id) }
+        }
+    }
+
+    private func noteText(_ note: FamilyNote) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(note.text)
+            Text(note.byline).font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    static func attributed(_ markdown: String) -> AttributedString {
+        (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(markdown)
+    }
+}
+
+/// Add a Note and Edit Note (Figma 7e, 7j-2): a multi-line field with the system keyboard (and its
+/// Dictation mic), Done as a checkmark, and for your own note a Delete Note button that asks first.
+struct NoteSheet: View {
+    @Environment(PlannerModel.self) private var planner
+    @Environment(\.dismiss) private var dismiss
+    let recipeID: String
+    var note: FamilyNote? = nil
+    @State private var text = ""
+    @State private var saving = false
+    @State private var confirmDelete = false
+    @State private var failed = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Note", text: $text, axis: .vertical)
+                        .lineLimit(3...12)
+                        .focused($focused)
+                }
+                .listRowBackground(Color.clear)
+                if failed {
+                    Section { Label("Couldn't save the note. Check your internet connection and try again.", systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                }
+                if note != nil {
+                    Section {
+                        Button("Delete Note", role: .destructive) { confirmDelete = true }
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .navigationTitle(note == nil ? "Add a Note" : "Edit Note")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark", action: save)
+                        .accessibilityInputLabels(["Done", "Save"])
+                        .disabled(saving || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .confirmationDialog("Delete this note?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete Note", role: .destructive) {
+                    guard let note else { return }
+                    Task { _ = await planner.deleteNote(note); dismiss() }
+                }
+            } message: {
+                Text("It's removed from every app.")
+            }
+            .onAppear { text = note?.text ?? ""; focused = true }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        saving = true
+        Task {
+            let ok: Bool
+            if let note { ok = await planner.updateNote(note, text: text) } else { ok = await planner.addNote(recipeID, text: text) }
+            saving = false
+            if ok { dismiss() } else { failed = true }
+        }
+    }
+}
+
 // MARK: - Rating a dinner
 
-struct RateTarget: Identifiable { let id: String; let dateKey: String }
+struct RateTarget: Identifiable { let id: String; let dateKey: String; var changing = false }
 
 struct RateSheet: View {
     @Environment(PlannerModel.self) private var planner
@@ -737,7 +882,8 @@ struct RateSheet: View {
                     TextField("Note for the family (optional)", text: $note, axis: .vertical).lineLimit(2...6)
                 }
             }
-            .navigationTitle("Rate \(planner.name(target.id))")
+            // Figma 1e: changing a rating is titled with just the dinner's name.
+            .navigationTitle(target.changing ? planner.name(target.id) : "Rate \(planner.name(target.id))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

@@ -12,8 +12,8 @@ rules_version = '2';
 //   GMP:            gmp@family-dinners-d940f.firebaseapp.com, data under households/gmp
 //   BMP:            bmp@family-dinners-d940f.firebaseapp.com, data under households/bmp
 //
-// What's shared: the recipes added in any app (sharedRecipes), and ratings and
-// notes, which belong to a PERSON (personRatings), so the same person sees the
+// What's shared: the recipes added in any app (sharedRecipes), notes added to
+// recipes (recipeNotes), and ratings and notes, which belong to a PERSON (personRatings), so the same person sees the
 // same ratings in every app they're in. Each household can read the others'
 // votes and people lists. Everything else (menu, Up next, removed recipes,
 // people list) belongs to one household.
@@ -224,6 +224,32 @@ service cloud.firestore {
       return resource == null
         ? request.resource.data.people.keys()
         : request.resource.data.people.diff(resource.data.people).affectedKeys();
+    }
+
+    // Notes the family adds to a recipe (the iPhone app's Cooking > Steps >
+    // Add a Note), one document per note, kept apart from the recipe's own
+    // notes. Every app reads them; an app adds, edits and deletes only notes
+    // written by people on its own list, and can't change who wrote a note,
+    // its recipe or when it was written.
+    match /recipeNotes/{noteId} {
+      allow read: if isAnyone();
+      allow create: if isAnyone() && validNote()
+                    && request.resource.data.author in peopleOf(myHousehold()).members
+                    && request.resource.data.household == myHousehold();
+      allow update: if isAnyone() && validNote()
+                    && resource.data.author in peopleOf(myHousehold()).members
+                    && request.resource.data.author == resource.data.author
+                    && request.resource.data.recipeId == resource.data.recipeId
+                    && request.resource.data.household == resource.data.household
+                    && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAnyone() && resource.data.author in peopleOf(myHousehold()).members;
+    }
+    function validNote() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['recipeId', 'text', 'author', 'household', 'createdAt', 'updatedAt'])
+          && d.recipeId is string && d.recipeId.size() > 0 && d.recipeId.size() <= 200
+          && d.text is string && d.text.size() > 0 && d.text.size() <= 2000
+          && d.author is string && d.createdAt is string && d.updatedAt is string;
     }
 
     match /settings/ratingsMerged {

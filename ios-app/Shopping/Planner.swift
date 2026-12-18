@@ -142,6 +142,8 @@ struct RecipeInfo: Codable, Hashable {
     var steps: [RecipeStep]
     var minutes: Int?
     var yield: String?
+    /// The recipe's own notes (its Notes section, or an added recipe's notes), as Markdown so links work.
+    var notes: String?
 
     /// "4 servings", "6 to 8 servings", "2 loaves"; a bare number reads as servings.
     var servings: String? {
@@ -171,7 +173,53 @@ struct RecipeInfo: Codable, Hashable {
                           ingredients: json["recipeIngredient"] as? [String] ?? [],
                           steps: steps,
                           minutes: minutes(json["totalTime"] as? String),
-                          yield: yieldText(json["recipeYield"]))
+                          yield: yieldText(json["recipeYield"]),
+                          notes: notesSection(html))
+    }
+    /// The page's Notes section (`<h2>Notes</h2>` then `<p class="note">` paragraphs), as Markdown.
+    static func notesSection(_ html: String) -> String? {
+        guard let start = html.range(of: "<h2>Notes</h2>") else { return nil }
+        let rest = html[start.upperBound...]
+        let section = rest.range(of: "</section>").map { rest[..<$0.lowerBound] } ?? rest
+        let paras = section.matches(of: #/<p class="note">([\s\S]*?)<\/p>/#).map { markdown(String($0.1)) }.filter { !$0.isEmpty }
+        return paras.isEmpty ? nil : paras.joined(separator: "\n\n")
+    }
+    /// Recipe-page HTML to Markdown: links kept, other tags dropped, entities decoded.
+    static func markdown(_ html: String) -> String {
+        var out = "", i = html.startIndex
+        while i < html.endIndex {
+            let rest = html[i...]
+            if let m = rest.prefixMatch(of: #/<a\s[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/#) {
+                let label = escape(decode(String(m.2).replacing(#/<[^>]+>/#, with: "")))
+                let href = decode(String(m.1))
+                out += href.hasPrefix("http") ? "[\(label)](\(href.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: ")", with: "%29")))" : label
+                i = m.range.upperBound
+            } else if let m = rest.prefixMatch(of: #/<[^>]*>/#) {
+                i = m.range.upperBound
+            } else {
+                let next = rest.firstIndex(of: "<") ?? html.endIndex
+                out += escape(decode(String(html[i..<(next == i ? html.index(after: i) : next)])))
+                i = next == i ? html.index(after: i) : next
+            }
+        }
+        return out.replacing(#/\s+/#, with: " ").trimmingCharacters(in: .whitespaces)
+    }
+    private static func escape(_ s: String) -> String {
+        var o = ""
+        for c in s { if "\\`*_[]#".contains(c) { o.append("\\") }; o.append(c) }
+        return o
+    }
+    private static let entities = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "#39": "'", "nbsp": " ", "mdash": "—",
+                                   "ndash": "–", "rsquo": "’", "lsquo": "‘", "rdquo": "”", "ldquo": "“", "hellip": "…", "deg": "°",
+                                   "frac12": "½", "frac14": "¼", "frac34": "¾", "eacute": "é", "egrave": "è", "times": "×"]
+    static func decode(_ s: String) -> String {
+        s.replacing(#/&(#x?[0-9a-fA-F]+|[a-zA-Z]+[0-9]*);/#) { m in
+            let name = String(m.1)
+            if let e = entities[name] { return e }
+            if name.hasPrefix("#x"), let n = UInt32(name.dropFirst(2), radix: 16), let u = Unicode.Scalar(n) { return String(Character(u)) }
+            if name.hasPrefix("#"), let n = UInt32(name.dropFirst()), let u = Unicode.Scalar(n) { return String(Character(u)) }
+            return String(m.0)
+        }
     }
     static func yieldText(_ v: Any?) -> String? {
         if let s = v as? String { return s }
@@ -190,7 +238,7 @@ struct RecipeInfo: Codable, Hashable {
 /// Loads recipes.json and every recipe page once, keeping a copy on the phone
 /// so the app opens instantly; refreshed in the background once a day.
 actor Catalog {
-    private let cacheURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("recipes-cache.json")
+    private let cacheURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("recipes-cache-2.json")
     private struct Cache: Codable { var savedAt: Date; var info: [String: RecipeInfo] }
 
     func cached() -> [String: RecipeInfo] {
@@ -257,6 +305,24 @@ struct Rating: Hashable {
     var household: String
 }
 
+/// A note someone in the family added to a recipe (Cooking > Steps > Add a Note), kept apart from the
+/// recipe's own notes. One document per note in recipeNotes, shared by every household's app.
+struct FamilyNote: Identifiable, Hashable {
+    var id: String
+    var recipeID: String
+    var text: String
+    var author: String
+    var household: String
+    var createdAt: String
+    var updatedAt: String
+    /// "James · Dec 17"
+    var byline: String {
+        guard let d = Day.fromISO(createdAt) else { return author }
+        let f = DateFormatter(); f.timeZone = Day.tz; f.locale = Locale(identifier: "en_US"); f.dateFormat = "MMM d"
+        return author + " · " + f.string(from: d)
+    }
+}
+
 enum RatingScale {
     static let text = [1: "Didn't work: not worth repeating", 2: "Edible, but something was off", 3: "Solid: fine to make again",
                        4: "Good: want it in regular rotation", 5: "Favorite: always excited to see it planned"]
@@ -295,6 +361,7 @@ final class PlannerModel {
     var queue: [String: (addedBy: String, addedAt: String)] = [:]
     var removed: Set<String> = []                 // recipe ids dismissed from New finds
     var ratings: [String: [String: Rating]] = [:] // recipe id -> person -> rating
+    var familyNotes: [String: [FamilyNote]] = [:]  // recipe id -> notes, oldest first
     var people: [String: People] = [:]            // household id -> people
     var errorMessage: String?
 
@@ -406,14 +473,18 @@ final class PlannerModel {
 
     var weekDays: [String] { (0..<7).map { Day.add(weekStart, $0) } }
 
-    /// Past nights still waiting for this person's rating (the last 3 days, 2 at most).
+    /// The last 2 dinners (in the last 3 days) to rate, or, once rated, to show with your stars and Change (Figma 1d).
     var rateableNights: [String] {
-        guard let me = currentUser else { return [] }
+        guard currentUser != nil else { return [] }
         let oldest = Day.add(Day.today, -3)
-        return menu.keys.filter { $0 < Day.today && $0 >= oldest }.sorted(by: >).filter { key in
-            guard let id = menu[key], let r = ratings[id]?[me], r.stars != nil, let at = Day.fromISO(r.updatedAt) else { return true }
-            return Day.key(at) < key
-        }.prefix(2).map { $0 }
+        return menu.keys.filter { $0 < Day.today && $0 >= oldest }.sorted(by: >).prefix(2).map { $0 }
+    }
+    /// Your stars for the dinner on that night, if you rated it that day or later
+    /// (a rating from before then was for an earlier time you had it).
+    func myStars(night key: String) -> Int? {
+        guard let me = currentUser, let id = menu[key], let r = ratings[id]?[me], let s = r.stars, let at = Day.fromISO(r.updatedAt),
+              Day.key(at) >= key else { return nil }
+        return s
     }
     var earlierNights: [String] {
         let rate = Set(rateableNights)
@@ -461,8 +532,10 @@ final class PlannerModel {
             guard let name = r["name"] as? String, !name.isEmpty else { continue }
             let file = "added-" + id
             let minutes = r["minutes"] as? Int
-            info[file] = RecipeInfo(name: name, description: r["notes"] as? String ?? "", ingredients: r["ingredients"] as? [String] ?? [],
-                                    steps: (r["steps"] as? [String] ?? []).map { RecipeStep(name: nil, text: $0) }, minutes: minutes)
+            let notes = (r["notes"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            info[file] = RecipeInfo(name: name, description: "", ingredients: r["ingredients"] as? [String] ?? [],
+                                    steps: (r["steps"] as? [String] ?? []).map { RecipeStep(name: nil, text: $0) }, minutes: minutes,
+                                    notes: notes.isEmpty ? nil : notes)
             let url = (r["url"] as? String).flatMap { $0.hasPrefix("http") ? $0 : nil }
             added.append(RecipeEntry(file: file, status: "active", category: r["category"] as? String ?? "", temp: "hot", tags: [],
                                      added: true, docID: id, url: url, addedBy: r["addedBy"] as? String, household: r["household"] as? String,
@@ -517,6 +590,18 @@ final class PlannerModel {
                     }
                 }
                 ratings = rs
+                // Separate, so the rest still loads if this collection's rules aren't published yet.
+                if let docs = try? await db.list("recipeNotes") {
+                    var notes: [String: [FamilyNote]] = [:]
+                    for d in docs {
+                        let f = d.fields
+                        guard let rid = f["recipeId"] as? String, let text = f["text"] as? String, !text.isEmpty else { continue }
+                        notes[rid, default: []].append(FamilyNote(id: d.id, recipeID: rid, text: text, author: f["author"] as? String ?? "",
+                                                                  household: f["household"] as? String ?? "", createdAt: f["createdAt"] as? String ?? "",
+                                                                  updatedAt: f["updatedAt"] as? String ?? ""))
+                    }
+                    familyNotes = notes.mapValues { $0.sorted { $0.createdAt < $1.createdAt } }
+                }
                 let sharedDocs = try await s
                 let overrideDocs = try await o
                 shared = Dictionary(uniqueKeysWithValues: sharedDocs.map { ($0.id, $0.fields) })
@@ -579,6 +664,41 @@ final class PlannerModel {
         ratings[id, default: [:]][me] = r
         let value: [String: Any] = ["stars": r.stars.map { $0 as Any } ?? NSNull(), "comment": r.comment, "updatedAt": r.updatedAt, "household": r.household]
         await save([FSWrite.update("personRatings/" + id, [(["people", me], value)])])
+    }
+
+    // MARK: Family notes
+
+    func addNote(_ recipeID: String, text: String) async -> Bool {
+        guard let me = currentUser else { return false }
+        let t = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))
+        guard !t.isEmpty else { return false }
+        let now = Day.iso()
+        let note = FamilyNote(id: Self.newID(), recipeID: recipeID, text: t, author: me, household: household.id, createdAt: now, updatedAt: now)
+        familyNotes[recipeID, default: []].append(note)
+        return await saveNote([FSWrite.create("recipeNotes/" + note.id, ["recipeId": recipeID, "text": t, "author": me,
+                                                                       "household": household.id, "createdAt": now, "updatedAt": now])])
+    }
+    func updateNote(_ note: FamilyNote, text: String) async -> Bool {
+        guard note.author == currentUser else { return false }
+        let t = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))
+        guard !t.isEmpty else { return false }
+        let now = Day.iso()
+        if let i = familyNotes[note.recipeID]?.firstIndex(where: { $0.id == note.id }) {
+            familyNotes[note.recipeID]?[i].text = t; familyNotes[note.recipeID]?[i].updatedAt = now
+        }
+        return await saveNote([FSWrite.update("recipeNotes/" + note.id, [(["text"], t), (["updatedAt"], now)])])
+    }
+    func deleteNote(_ note: FamilyNote) async -> Bool {
+        guard note.author == currentUser else { return false }
+        familyNotes[note.recipeID]?.removeAll { $0.id == note.id }
+        return await saveNote([FSWrite.delete("recipeNotes/" + note.id)])
+    }
+    private func saveNote(_ writes: [FSWrite]) async -> Bool {
+        do { try await db.commit(writes); errorMessage = nil; await refresh(full: true); return true }
+        catch { errorMessage = "Couldn't save the note: \(error.localizedDescription)"; await refresh(full: true); return false }
+    }
+    static func newID() -> String {
+        String((0..<20).map { _ in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".randomElement()! })
     }
 
     /// Adds a recipe for every app, or with `replacing`, changes one this household added

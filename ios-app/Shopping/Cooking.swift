@@ -126,29 +126,53 @@ struct CookingPlan {
 final class CookingSession {
     let recipeID: String
     var ingredientChecks: Set<Int> = [] { didSet { save() } }
-    var stepChecks: Set<Int> = [] { didSet { save() } }
+    var doneAt: [Int: Date] = [:] { didSet { save() } }               // step index -> when it was checked
+    var doneNotes: [Int: String] = [:] { didSet { save() } }          // step index -> "2 min early"
     var startedAhead: [String: Date] = [:] { didSet { save() } }      // StartAhead title -> when it's ready
+    var aheadDone: [String: Date] = [:] { didSet { save() } }         // StartAhead title -> when it was checked
     var timers: [Int: Date] = [:] { didSet { save() } }               // step index -> when it ends
+    var stepChecks: Set<Int> { Set(doneAt.keys) }
 
     private var key: String { "cooking." + recipeID }
-    private struct Saved: Codable { var day: String; var ing: [Int]; var steps: [Int]; var ahead: [String: Date]; var timers: [Int: Date] }
+    private struct Saved: Codable {
+        var day: String; var ing: [Int]; var steps: [Int]; var ahead: [String: Date]; var timers: [Int: Date]
+        var done: [Int: Date]?; var notes: [Int: String]?; var aheadDone: [String: Date]?
+    }
 
     init(recipeID: String) {
         self.recipeID = recipeID
         // Checks clear at midnight: anything saved on an earlier day is dropped.
         if let d = UserDefaults.standard.data(forKey: "cooking." + recipeID),
            let s = try? JSONDecoder().decode(Saved.self, from: d), s.day == Day.today {
-            ingredientChecks = Set(s.ing); stepChecks = Set(s.steps); startedAhead = s.ahead; timers = s.timers
+            ingredientChecks = Set(s.ing); startedAhead = s.ahead; timers = s.timers
+            doneAt = s.done ?? Dictionary(uniqueKeysWithValues: s.steps.map { ($0, Date()) })
+            doneNotes = s.notes ?? [:]; aheadDone = s.aheadDone ?? [:]
         }
     }
     private func save() {
-        let s = Saved(day: Day.today, ing: Array(ingredientChecks), steps: Array(stepChecks), ahead: startedAhead, timers: timers)
+        let s = Saved(day: Day.today, ing: Array(ingredientChecks), steps: Array(doneAt.keys), ahead: startedAhead, timers: timers,
+                      done: doneAt, notes: doneNotes, aheadDone: aheadDone)
         UserDefaults.standard.set(try? JSONEncoder().encode(s), forKey: key)
+    }
+
+    /// Checks or unchecks a step. Checking stops its timer and, if the timer still had a minute
+    /// or more to go, remembers how early it finished ("2 min early").
+    func toggleStep(_ i: Int) {
+        if doneAt[i] != nil { doneAt[i] = nil; doneNotes[i] = nil; return }
+        let now = Date()
+        if let end = timers[i], end.timeIntervalSince(now) >= 60 {
+            doneNotes[i] = "\(Int(end.timeIntervalSince(now) / 60)) min early"
+        }
+        doneAt[i] = now
+        stopTimer(step: i)
+    }
+    func toggleAhead(_ a: StartAhead) {
+        aheadDone[a.title] = aheadDone[a.title] == nil ? Date() : nil
     }
 
     /// Done Cooking: clears every check and timer.
     func finish() {
-        ingredientChecks = []; stepChecks = []; startedAhead = [:]; timers = [:]
+        ingredientChecks = []; doneAt = [:]; doneNotes = [:]; startedAhead = [:]; aheadDone = [:]; timers = [:]
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: notificationIDs)
         UserDefaults.standard.removeObject(forKey: key)
     }
@@ -269,60 +293,109 @@ struct CookingView: View {
         }
     }
 
-    // MARK: Steps
+    // MARK: Steps (Figma 7i-0 to 7i-2, 7c to 7j-2)
+
+    /// When each step still to do should start: now for the current step, then the time left on it
+    /// (its running timer, its full timer if not started, or 2 minutes from when the last step was
+    /// checked), then each later step's timer (2 minutes when it has none). Worked out again every
+    /// second, so finishing a step early or late moves every later time and the dinner time.
+    private func schedule(_ plan: CookingPlan, current: Int, now: Date) -> [Int: Date] {
+        let session = self.session
+        func length(_ j: Int) -> TimeInterval { TimeInterval((plan.times[j]?.high ?? 2) * 60) }
+        var out = [current: now]
+        var left: TimeInterval
+        if let end = session.timers[current] { left = max(0, end.timeIntervalSince(now)) }
+        else if plan.times[current] != nil { left = length(current) }
+        else {
+            let since = session.doneAt.values.max() ?? now
+            left = max(0, since.addingTimeInterval(length(current)).timeIntervalSince(now))
+        }
+        var t = now.addingTimeInterval(left)
+        for j in (current + 1)..<plan.steps.count where !session.stepChecks.contains(j) {
+            out[j] = t
+            t = t.addingTimeInterval(length(j))
+        }
+        return out
+    }
+
+    private static let clock: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US"); f.dateFormat = "h:mm a"; return f
+    }()
+    /// "7:01 PM", to the nearest minute.
+    static func time(_ d: Date) -> String {
+        clock.string(from: Date(timeIntervalSinceReferenceDate: (d.timeIntervalSinceReferenceDate / 60).rounded() * 60))
+    }
 
     @ViewBuilder private func steps(_ plan: CookingPlan) -> some View {
         let current = (0..<plan.steps.count).first { !session.stepChecks.contains($0) }
+        let times = current.map { schedule(plan, current: $0, now: now) } ?? [:]
         // Start Ahead items sit in the steps, just before the step where you'd start them.
         let ahead = plan.ahead.filter { a in !session.stepChecks.contains(a.neededAt) }
-        Section(current.map { "Step \($0 + 1) of \(plan.steps.count)" } ?? "All \(plan.steps.count) steps done") {
+        let header: String = {
+            guard let current else { return "All \(plan.steps.count) steps done" }
+            let dinner = times[plan.steps.count - 1] ?? now
+            return "Step \(current + 1) of \(plan.steps.count) · dinner about " + Self.time(dinner)
+        }()
+        Section(header) {
             ForEach(Array(plan.steps.enumerated()), id: \.offset) { i, step in
-                ForEach(ahead.filter { $0.startBefore == i }) { a in aheadRow(a, now: now) }
-                stepRow(i, step, plan: plan, current: current, now: now)
+                ForEach(ahead.filter { $0.startBefore == i }) { a in aheadRow(a, plan: plan, current: current, times: times) }
+                stepRow(i, step, plan: plan, current: current, times: times)
+            }
+        }
+        Section("Notes") { NotesRows(id: id, canAdd: true) }
+    }
+
+    private func aheadRow(_ a: StartAhead, plan: CookingPlan, current: Int?, times: [Int: Date]) -> some View {
+        let done = session.aheadDone[a.title] != nil
+        return AdaptiveStack {
+            CheckRow(checked: done, title: a.title, subtitle: aheadStatus(a, plan: plan, current: current, times: times)) {
+                session.toggleAhead(a)
+            }
+            if !done {
+                if let end = session.startedAhead[a.title] {
+                    countdown(end, label: a.title)
+                } else {
+                    Button("Start") { session.startAhead(a) }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Start: \(a.title)")
+                        .accessibilityInputLabels(["Start", "Start \(a.title)"])
+                }
             }
         }
     }
 
-    private func aheadRow(_ a: StartAhead, now: Date) -> some View {
-        AdaptiveStack {
-            Image(systemName: "clock.arrow.circlepath").font(.title2).foregroundStyle(Color.timer)
-                .frame(minWidth: 28).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(a.title)
-                Text(aheadStatus(a, now: now)).font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            if session.startedAhead[a.title] == nil {
-                Button("Start") { session.startAhead(a) }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Start: \(a.title)")
-                    .accessibilityInputLabels(["Start", "Start \(a.title)"])
-            } else {
-                Image(systemName: "timer").foregroundStyle(Color.timer).accessibilityHidden(true)
-            }
+    /// "Start now · needed for the simmer", "7:01 PM · about 12 min to boil",
+    /// "6:55 PM started · boils at 7:07 PM", "7:08 PM done"
+    private func aheadStatus(_ a: StartAhead, plan: CookingPlan, current: Int?, times: [Int: Date]) -> String {
+        if let d = session.aheadDone[a.title] { return Self.time(d) + " done" }
+        let ready = a.title.hasPrefix("Boil") ? "boils at " : "hot at "
+        if let end = session.startedAhead[a.title] {
+            return Self.time(end.addingTimeInterval(-Double(a.minutes * 60))) + " started · " + ready + Self.time(end)
         }
+        if let s = times[a.startBefore], let current, a.startBefore > current {
+            return Self.time(s) + " · " + a.minutesText.lowercased()
+        }
+        return "Start now · " + needed(a, plan: plan, times: times)
+    }
+    private func needed(_ a: StartAhead, plan: CookingPlan, times: [Int: Date]) -> String {
+        let step = plan.steps[a.neededAt]
+        if let n = step.name, n != step.text { return "needed for " + n.lowercased() }
+        if let term = CookingTerms.find(step.text)?.term, ["simmer", "braise", "broil", "poach", "sear"].contains(term) { return "needed for the " + term }
+        if let t = times[a.neededAt] { return "needed by " + Self.time(t) }
+        return "needed now"
     }
 
-    private func aheadStatus(_ a: StartAhead, now: Date) -> String {
-        let needed = "needed at step \(a.neededAt + 1)"
-        guard let end = session.startedAhead[a.title] else { return "Start ahead · \(a.minutesText) · \(needed)" }
-        let left = Int(end.timeIntervalSince(now))
-        return left > 0 ? "Started · ready in about \(Int(ceil(Double(left) / 60))) min · \(needed)" : "Should be ready now · \(needed)"
-    }
-
-    @ViewBuilder private func stepRow(_ i: Int, _ step: RecipeStep, plan: CookingPlan, current: Int?, now: Date) -> some View {
+    @ViewBuilder private func stepRow(_ i: Int, _ step: RecipeStep, plan: CookingPlan, current: Int?, times: [Int: Date]) -> some View {
         let checked = session.stepChecks.contains(i)
         let hasName = step.name != nil && step.name != step.text
         let term = CookingTerms.find(step.text)
-        let time = plan.times[i]
         AdaptiveStack {
-            CheckRow(checked: checked, title: hasName ? step.name! : step.text, subtitle: hasName ? step.text : nil,
-                     status: status(i, plan: plan, current: current, now: now)) {
-                session.stepChecks.formSymmetricDifference([i])
-                if session.stepChecks.contains(i) { session.stopTimer(step: i) }
+            CheckRow(checked: checked, title: hasName ? step.name! : step.text,
+                     subtitle: status(i, step: step, plan: plan, current: current, times: times)) {
+                session.toggleStep(i)
             }
-            if let time, !checked {
-                timerControl(i, time: time, title: hasName ? step.name! : "Step \(i + 1)", now: now)
+            if let time = plan.times[i], i == current {
+                timerControl(i, time: time, title: hasName ? step.name! : step.text)
             }
             if let term {
                 Button { defining = i } label: { Image(systemName: "info.circle").font(.title3).frame(minWidth: 44, minHeight: 44) }
@@ -342,53 +415,56 @@ struct CookingView: View {
         }
     }
 
-    /// "Step 3 · 3 to 4 min · timer 2:48", "Step 5 · 5 min timer · starts in about 10 min"
-    private func status(_ i: Int, plan: CookingPlan, current: Int?, now: Date) -> String {
-        var parts = ["Step \(i + 1)"]
-        if session.stepChecks.contains(i) { parts.append("done"); return parts.joined(separator: " · ") }
-        if let t = plan.times[i] {
-            if let end = session.timers[i] {
-                let left = Int(end.timeIntervalSince(now))
-                parts.append(left > 0 ? "timer running" : "timer done")
-            } else {
-                parts.append(t.text + " timer")
+    /// Time first, no step numbers: "6:41 PM done · 1/2 inch thick", "6:56 PM done · 2 min early",
+    /// "Now · 4 min timer", "7:01 PM · in 6 min", "7:05 PM · 5 min timer", "7:10 PM".
+    private func status(_ i: Int, step: RecipeStep, plan: CookingPlan, current: Int?, times: [Int: Date]) -> String {
+        let detail = step.name != nil && step.name != step.text ? step.text : nil
+        if let d = session.doneAt[i] {
+            return ([Self.time(d) + " done", session.doneNotes[i] ?? detail].compactMap { $0 }).joined(separator: " · ")
+        }
+        var parts: [String] = []
+        if i == current {
+            parts.append("Now")
+            if let t = plan.times[i] {
+                if let end = session.timers[i], end <= now { parts.append("timer done") } else { parts.append(t.text + " timer") }
+            }
+        } else if let s = times[i] {
+            parts.append(Self.time(s))
+            if let t = plan.times[i] { parts.append(t.text + " timer") }
+            else if let current, i == (current + 1..<plan.steps.count).first(where: { !session.stepChecks.contains($0) }) {
+                parts.append("in \(max(1, Int(ceil(s.timeIntervalSince(now) / 60)))) min")
             }
         }
-        if let current, i > current {
-            let mins = minutesUntil(i, plan: plan, current: current, now: now)
-            parts.append(i == plan.steps.count - 1 ? "dinner in about \(mins) min" : "starts in about \(mins) min")
-        }
+        if let detail { parts.append(detail) }
         return parts.joined(separator: " · ")
     }
 
-    /// Rough minutes until a later step starts: time left on the current step plus the steps between.
-    /// Steps without a time count as 2 minutes.
-    private func minutesUntil(_ target: Int, plan: CookingPlan, current: Int, now: Date) -> Int {
-        var seconds = 0.0
-        for j in current..<target where !session.stepChecks.contains(j) {
-            if let end = session.timers[j] { seconds += max(0, end.timeIntervalSince(now)) }
-            else { seconds += Double((plan.times[j]?.high ?? 2) * 60) }
-        }
-        return max(1, Int(ceil(seconds / 60)))
-    }
-
-    @ViewBuilder private func timerControl(_ i: Int, time: StepTime, title: String, now: Date) -> some View {
+    @ViewBuilder private func timerControl(_ i: Int, time: StepTime, title: String) -> some View {
         if let end = session.timers[i] {
-            let left = max(0, Int(end.timeIntervalSince(now)))
-            Button { session.stopTimer(step: i) } label: {
-                Label(String(format: "%d:%02d", left / 60, left % 60), systemImage: left > 0 ? "timer" : "bell.fill")
-                    .monospacedDigit()
-                    .foregroundStyle(Color.timer)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(left > 0 ? "Timer, \(left / 60) minutes \(left % 60) seconds left" : "Timer done")
-            .accessibilityHint("Stops the timer.")
-            .accessibilityInputLabels(["Stop timer", "Timer"])
+            countdown(end, label: title) { session.stopTimer(step: i) }
         } else {
             Button("Start") { session.startTimer(step: i, seconds: time.seconds, title: title) }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Start \(time.text) timer for step \(i + 1)")
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Start \(time.text) timer for \(title)")
                 .accessibilityInputLabels(["Start", "Start timer"])
+        }
+    }
+
+    /// "2:48 left" in timer orange, counting down each second; "Ready" once it gets there.
+    @ViewBuilder private func countdown(_ end: Date, label: String, stop: (() -> Void)? = nil) -> some View {
+        let left = max(0, Int(end.timeIntervalSince(now)))
+        let text = Text(left > 0 ? String(format: "%d:%02d left", left / 60, left % 60) : "Ready")
+            .monospacedDigit()
+            .foregroundStyle(Color.timer)
+        let spoken = left > 0 ? "\(left / 60) minutes \(left % 60) seconds left" : "Ready"
+        if let stop {
+            Button(action: stop) { text }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Timer for \(label), " + spoken)
+                .accessibilityHint("Stops the timer.")
+                .accessibilityInputLabels(["Stop timer", "Timer"])
+        } else {
+            text.accessibilityLabel(label + ", " + spoken)
         }
     }
 }
@@ -409,7 +485,7 @@ struct CheckRow: View {
                     .font(.title2)
                     .foregroundStyle(checked ? Color.accentColor : Color.secondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(checked ? .secondary : .primary).strikethrough(checked)
+                    Text(title).foregroundStyle(.primary)
                     if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
                     if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
                 }

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the Shopping app and installs it on every iPhone plugged into this Mac
-# (or on the same Wi-Fi with "Connect via network" on). Uses your free Apple
-# Development team, so the app stops opening after 7 days: run this again to renew.
+# (or on the same Wi-Fi with "Connect via network" on). Uses James's paid Apple
+# Developer Program team (D2N4L67L66), whose profiles last a year.
 #
 #   ./install.sh            build and install
 #   TEAM=ABCDE12345 ./install.sh   pick the team if Xcode can't tell

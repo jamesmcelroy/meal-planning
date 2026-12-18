@@ -19,7 +19,7 @@ struct AisleSheet: View {
             Form {
                 Section {
                     HStack {
-                        TextField("Aisle number", text: $aisle)
+                        TextField("Aisle number", text: $aisle, prompt: Text("Type it, or tap the camera"))
                             .keyboardType(.numberPad)
                             .focused($numberFocused)
                         Button { scanningSign = true } label: {
@@ -30,10 +30,14 @@ struct AisleSheet: View {
                         .accessibilityLabel("Scan the aisle sign")
                         .accessibilityInputLabels(["Camera", "Scan sign", "Scan the aisle sign"])
                     }
-                    TextField("Aisle name (optional)", text: $sign)
+                } header: {
+                    Text("Aisle number")
                 } footer: {
                     if let readNote { Text(readNote) }
                     else { Text("The whole family shares this map. Next time anyone shops at \(store.name), it sorts into this aisle.") }
+                }
+                Section("Aisle name (optional)") {
+                    TextField("Aisle name (optional)", text: $sign, prompt: Text("Canned Goods"))
                 }
                 Section {
                     Picker("Or a department", selection: Binding(
@@ -81,13 +85,44 @@ struct AisleSheet: View {
     }
 }
 
-/// New Regular (Figma 8e): Item, Add to this week's list, and every category at once with a checkmark.
+/// New Regular (Figma 8e, 8e-2 to 8e-4): Item, Add to this week's list, then every category at once
+/// with a checkmark, A to Z (Other last) or in the current store's walking order with its aisles.
 struct AddItemSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var category = "Other"
     @State private var onList = true
+    @AppStorage("newRegular.categoryOrder") private var order = "az"
+
+    /// Category -> the aisles its mapped items are in at the current store, in walking order.
+    private var aislesByCategory: [String: [String]] {
+        guard let store = model.currentStore, let map = model.aisles[store.id] else { return [:] }
+        var out: [String: [String]] = [:]
+        for (key, aisle) in map.items {
+            let cat = model.regulars.first { $0.key == key }?.category ?? ShoppingCategory.of(key)
+            if !(out[cat] ?? []).contains(aisle) { out[cat, default: []].append(aisle) }
+        }
+        return out.mapValues { $0.sorted { AppModel.aisleOrder($0) < AppModel.aisleOrder($1) } }
+    }
+    /// "Aisle 1", "Aisles 5 to 8", "Aisles 9 and 10", "Back wall"
+    private func aisleText(_ list: [String]) -> String? {
+        guard let first = list.first, let last = list.last else { return nil }
+        if list.count == 1 { return AppModel.aisleName(first) }
+        let numbers = first.first?.isNumber == true && last.first?.isNumber == true
+        if numbers { return "Aisles \(first) " + (list.count == 2 ? "and" : "to") + " \(last)" }
+        return AppModel.aisleName(first) + " to " + AppModel.aisleName(last)
+    }
+    private var categories: [String] {
+        let all = AppModel.regularCategories.filter { $0 != "Other" }
+        if order == "store" {
+            let a = aislesByCategory
+            return all.sorted {
+                (a[$0]?.first.map(AppModel.aisleOrder) ?? 20_000, $0) < (a[$1]?.first.map(AppModel.aisleOrder) ?? 20_000, $1)
+            } + ["Other"]
+        }
+        return all.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending } + ["Other"]
+    }
 
     var body: some View {
         NavigationStack {
@@ -97,8 +132,25 @@ struct AddItemSheet: View {
                     Toggle("Add to this week's list", isOn: $onList)
                 }
                 Section {
+                    Picker("Order", selection: $order) {
+                        Text("A to Z").tag("az")
+                        Text(model.currentStore.map { $0.name.components(separatedBy: ",").first ?? $0.name }.map { $0 + " order" } ?? "Store order").tag("store")
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .accessibilityLabel("Category order")
+                }
+                Section {
+                    let aisles = order == "store" ? aislesByCategory : [:]
                     Picker("Category", selection: $category) {
-                        ForEach(AppModel.regularCategories, id: \.self) { Text($0) }
+                        ForEach(categories, id: \.self) { c in
+                            if let a = aisles[c].flatMap(aisleText) {
+                                LabeledContent(c, value: a).tag(c)
+                            } else {
+                                Text(c).tag(c)
+                            }
+                        }
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()

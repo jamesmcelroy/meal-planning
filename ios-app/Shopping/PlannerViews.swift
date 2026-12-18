@@ -70,11 +70,21 @@ struct NamePickerView: View {
                     ForEach(planner.members, id: \.self) { name in
                         Button(name) { planner.currentUser = name }
                     }
+                } header: {
+                    // The question is a wrapping heading, not the navigation title,
+                    // which cuts off long text (and more so with larger text sizes).
+                    Text("Who's using this iPhone?")
+                        .font(.title2.bold())
+                        .foregroundStyle(.primary)
+                        .textCase(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.bottom, 8)
                 } footer: {
                     Text("Your votes and ratings are saved under your name. You can switch later from the menu at the top.")
                 }
             }
-            .navigationTitle("Who's using this iPhone?")
+            .navigationTitle("Who Are You?")
         }
         .interactiveDismissDisabled()
     }

@@ -69,6 +69,15 @@ struct SignInView: View {
                         .textContentType(.password)
                         .submitLabel(.go)
                         .onSubmit(signIn)
+                } header: {
+                    // App name as a wrapping heading; as a large navigation title it was cut off.
+                    Text("McElroy Family Dinners")
+                        .font(.title2.bold())
+                        .foregroundStyle(.primary)
+                        .textCase(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.bottom, 8)
                 } footer: {
                     Text("The same password as McElroy Family Dinners on the Mac and the website.")
                 }
@@ -82,7 +91,7 @@ struct SignInView: View {
                     .disabled(password.isEmpty || busy)
                 }
             }
-            .navigationTitle("McElroy Family Dinners")
+            .navigationTitle("Sign In")
         }
     }
 

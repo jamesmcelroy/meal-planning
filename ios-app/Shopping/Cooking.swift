@@ -40,6 +40,7 @@ struct StartAhead: Hashable, Identifiable {
     var minutes: Int           // rough time to get there
     var minutesText: String    // "About 12 min to boil"
     var neededAt: Int          // step index
+    var startBefore = 0        // listed just above this step, so it's ready by neededAt
 }
 
 enum CookingTerms {
@@ -107,7 +108,15 @@ struct CookingPlan {
                                         minutesText: "About 12 min to boil", neededAt: i))
             }
         }
-        ahead = found
+        // Place each one where you'd start it: walk back from the step that needs it,
+        // adding up step times (2 min when a step has none) until there's enough lead time.
+        let times = self.times
+        ahead = found.map { a in
+            var a = a, j = a.neededAt, lead = 0
+            while j > 0 && lead < a.minutes { j -= 1; lead += times[j]?.high ?? 2 }
+            a.startBefore = j
+            return a
+        }
     }
 }
 
@@ -264,14 +273,11 @@ struct CookingView: View {
 
     @ViewBuilder private func steps(_ plan: CookingPlan) -> some View {
         let current = (0..<plan.steps.count).first { !session.stepChecks.contains($0) }
+        // Start Ahead items sit in the steps, just before the step where you'd start them.
         let ahead = plan.ahead.filter { a in !session.stepChecks.contains(a.neededAt) }
-        if !ahead.isEmpty {
-            Section("Start Ahead") {
-                ForEach(ahead) { a in aheadRow(a, now: now) }
-            }
-        }
         Section(current.map { "Step \($0 + 1) of \(plan.steps.count)" } ?? "All \(plan.steps.count) steps done") {
             ForEach(Array(plan.steps.enumerated()), id: \.offset) { i, step in
+                ForEach(ahead.filter { $0.startBefore == i }) { a in aheadRow(a, now: now) }
                 stepRow(i, step, plan: plan, current: current, now: now)
             }
         }
@@ -279,6 +285,8 @@ struct CookingView: View {
 
     private func aheadRow(_ a: StartAhead, now: Date) -> some View {
         AdaptiveStack {
+            Image(systemName: "clock.arrow.circlepath").font(.title2).foregroundStyle(Color.timer)
+                .frame(minWidth: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(a.title)
                 Text(aheadStatus(a, now: now)).font(.subheadline).foregroundStyle(.secondary)
@@ -297,7 +305,7 @@ struct CookingView: View {
 
     private func aheadStatus(_ a: StartAhead, now: Date) -> String {
         let needed = "needed at step \(a.neededAt + 1)"
-        guard let end = session.startedAhead[a.title] else { return "\(a.minutesText) · \(needed)" }
+        guard let end = session.startedAhead[a.title] else { return "Start ahead · \(a.minutesText) · \(needed)" }
         let left = Int(end.timeIntervalSince(now))
         return left > 0 ? "Started · ready in about \(Int(ceil(Double(left) / 60))) min · \(needed)" : "Should be ready now · \(needed)"
     }

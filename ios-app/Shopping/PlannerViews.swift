@@ -129,24 +129,27 @@ extension Color {
 struct StarsText: View {
     let stars: Int
     var body: some View {
-        Text(String(repeating: "★", count: stars) + String(repeating: "☆", count: 5 - stars))
+        (1...5).reduce(Text("")) { t, n in t + Text(Image(systemName: n <= stars ? "star.fill" : "star")) }
             .foregroundStyle(Color.star)
             .accessibilityLabel("\(stars) of 5 stars")
     }
 }
 
-/// A gray detail line, with any star rating in it ("★★★★½") drawn in star orange
-/// and read by VoiceOver as "4.5 stars".
+/// A gray detail line, with any star rating in it ("★★★★½") drawn as star symbols in star
+/// orange (a real half star, not "½") and read by VoiceOver as "4.5 stars".
 struct MetaText: View {
     let text: String
+    private static let symbols: [Character: String] = ["★": "star.fill", "½": "star.leadinghalf.filled", "☆": "star"]
     var body: some View {
-        var a = AttributedString()
+        var out = Text(""), run = ""
         for ch in text {
-            var piece = AttributedString(String(ch))
-            piece.foregroundColor = "★½☆".contains(ch) ? Color.star : Color.secondary
-            a += piece
+            if let name = Self.symbols[ch] {
+                if !run.isEmpty { out = out + Text(run).foregroundStyle(Color.secondary); run = "" }
+                out = out + Text(Image(systemName: name)).foregroundStyle(Color.star)
+            } else { run.append(ch) }
         }
-        return Text(a).accessibilityLabel(PlannerModel.spoken(text))
+        if !run.isEmpty { out = out + Text(run).foregroundStyle(Color.secondary) }
+        return out.accessibilityLabel(PlannerModel.spoken(text))
     }
 }
 

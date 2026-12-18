@@ -361,7 +361,7 @@ final class PlannerModel {
         var parts: [String] = []
         if category, !e.category.isEmpty { parts.append(RecipeCategory.label(e.category)) }
         if let m = info[e.file]?.minutes { parts.append(m >= 60 && m % 60 == 0 ? "\(m / 60) hr" : "\(m) min") }
-        if let a = average(e.id) { parts.append("★ " + String(format: "%.1f", a)) }
+        if let a = average(e.id) { parts.append(Self.starsText(a)) }
         else if e.handwritten { parts.append("Hand-written card") }
         else { parts.append(e.status == "unproven" ? "Not yet tried" : "Not yet rated") }
         return parts.joined(separator: " · ")
@@ -377,10 +377,18 @@ final class PlannerModel {
         else if e.status == "candidate" { parts.append("New find") }
         return parts.joined(separator: " · ")
     }
-    /// "4.5 stars", in words so it reads the same with VoiceOver and without color.
+    /// "★★★★½" for 4.5: five places, filled, a half, then empty, to the nearest half star.
+    /// Shown with MetaText, which colors them and has VoiceOver say "4.5 stars".
     static func starsText(_ a: Double) -> String {
-        let r = (a * 2).rounded() / 2
-        return (r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)) + (r == 1 ? " star" : " stars")
+        let r = (a * 2).rounded() / 2, full = Int(r), half = r > Double(full)
+        return String(repeating: "★", count: full) + (half ? "½" : "") + String(repeating: "☆", count: 5 - full - (half ? 1 : 0))
+    }
+    /// The words VoiceOver says for a line with starsText in it: "★★★★½" -> "4.5 stars".
+    static func spoken(_ s: String) -> String {
+        s.replacing(#/[★☆½]{5}/#) { m in
+            let t = m.output, n = Double(t.filter { $0 == "★" }.count) + (t.contains("½") ? 0.5 : 0)
+            return (n == n.rounded() ? String(Int(n)) : String(n)) + (n == 1 ? " star" : " stars")
+        }
     }
 
     /// "GMP: 1 vote · BMP: 2 votes"

@@ -135,6 +135,21 @@ struct StarsText: View {
     }
 }
 
+/// A gray detail line, with any star rating in it ("★★★★½") drawn in star orange
+/// and read by VoiceOver as "4.5 stars".
+struct MetaText: View {
+    let text: String
+    var body: some View {
+        var a = AttributedString()
+        for ch in text {
+            var piece = AttributedString(String(ch))
+            piece.foregroundColor = "★½☆".contains(ch) ? Color.star : Color.secondary
+            a += piece
+        }
+        return Text(a).accessibilityLabel(PlannerModel.spoken(text))
+    }
+}
+
 /// A row that lays out side by side, or stacked at the largest text sizes so nothing is cut off.
 struct AdaptiveStack<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var type
@@ -166,7 +181,7 @@ struct RecipeRow: View {
             Thumb(entry: entry)
             VStack(alignment: .leading, spacing: 2) {
                 Text(planner.info[entry.file]?.name ?? entry.id).foregroundStyle(.primary)
-                Text(subtitle ?? planner.meta(entry, category: showCategory)).font(.subheadline).foregroundStyle(.secondary)
+                MetaText(text: subtitle ?? planner.meta(entry, category: showCategory)).font(.subheadline)
             }
         }
         .accessibilityElement(children: .combine)
@@ -558,7 +573,7 @@ struct RecipeDetailView: View {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(r?.name ?? id).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    if let e { Text(planner.meta(e, category: true)).foregroundStyle(.secondary) }
+                    if let e { MetaText(text: planner.meta(e, category: true)) }
                     if let d = r?.shownDescription, !d.isEmpty { Text(d).padding(.top, 4) }
                 }
             }

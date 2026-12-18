@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<title>McElroy Family Dinners</title>
+<title>No, You Pick</title>
 <meta name="description" content="Rate recipes and vote on next week's dinners.">
 
 <!-- iOS Home Screen / PWA support -->
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Dinners">
+<meta name="apple-mobile-web-app-title" content="No, You Pick">
 <meta name="theme-color" content="#f2f2f7">
 <script>
 // Which household this page serves. index.html is the McElroy family app.
@@ -29,7 +29,7 @@
 window.HOUSEHOLD = (function(){
   var all = {
     family: {
-      id: "family", title: "Family Dinners", gateText: "Enter the family password to continue.",
+      id: "family", title: "No, You Pick", gateText: "Enter the family password to continue.",
       members: ["James", "Roisin", "Colbie", "Bryce", "Gage"], menuOwners: ["James"], owner: "James",
       email: "family@family-dinners-d940f.firebaseapp.com", dbPath: [],
       storagePrefix: "familyDinners."
@@ -865,7 +865,7 @@ try { if (localStorage.getItem(window.HOUSEHOLD.storagePrefix + "user")) documen
 <body>
 
 <div id="passwordGate">
-  <h2 id="gateTitle">McElroy Family Dinners</h2>
+  <h2 id="gateTitle">No, You Pick</h2>
   <p id="gateText">Enter the family password to continue.</p>
   <form id="gateForm" autocomplete="on">
     <input type="text" name="username" id="gateUser" autocomplete="username" hidden>
@@ -958,7 +958,7 @@ try { if (localStorage.getItem(window.HOUSEHOLD.storagePrefix + "user")) documen
 
 <div id="app" style="display:none">
   <header class="top">
-    <h1>McElroy Family Dinners</h1>
+    <h1>No, You Pick</h1>
     <div class="who">
       <div class="ds-seg theme-seg" role="group" aria-label="Appearance">
         <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>

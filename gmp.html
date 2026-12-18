@@ -9,6 +9,6 @@ layout: null
 {% capture app %}{% include_relative index.html %}{% endcapture %}{{ app
   | replace: '<html lang="en" class="locked">', '<html lang="en" class="locked" data-household="gmp">'
   | replace: '<link rel="manifest" href="manifest.json">', '<link rel="manifest" href="manifest-gmp.json">'
-  | replace: '<meta name="apple-mobile-web-app-title" content="Dinners">', '<meta name="apple-mobile-web-app-title" content="GMP">'
+  | replace: '<meta name="apple-mobile-web-app-title" content="No, You Pick">', '<meta name="apple-mobile-web-app-title" content="GMP">'
   | replace: '<link rel="apple-touch-icon" href="icons/icon-180.png">', '<link rel="apple-touch-icon" href="icons/gmp-icon-180.png">'
 }}

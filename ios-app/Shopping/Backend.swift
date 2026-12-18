@@ -22,7 +22,7 @@ struct BackendError: LocalizedError {
 // MARK: - Keychain (keeps the sign-in between launches)
 
 enum Keychain {
-    static let service = "info.jamesmcelroy.familydinners.shopping"
+    static let service = "info.jamesmcelroy.familydinners"
     static func get(_ key: String) -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: key, kSecReturnData as String: true]

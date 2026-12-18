@@ -571,7 +571,16 @@ struct RecipeDetailView: View {
         let e = planner.entry(id)
         let r = planner.recipe(id)
         List {
-            if let photo = e?.photo, let url = photo.url {
+            if let pages = r?.scans, pages.count > 1 {
+                // A hand-written recipe with more than one scanned page: swipe between them, in order,
+                // like Photos, with page dots (VoiceOver: three-finger swipe).
+                Section {
+                    ScanPages(pages: pages, name: r?.name ?? "the recipe")
+                        .listRowInsets(EdgeInsets())
+                } footer: {
+                    Text("\(pages.count) pages · swipe to see each one")
+                }
+            } else if let photo = e?.photo, let url = photo.url {
                 Section {
                     AsyncImage(url: url) { phase in
                         if let img = phase.image { img.resizable().scaledToFill() }
@@ -726,6 +735,31 @@ struct RecipeDetailView: View {
         let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text != (planner.mine(id)?.comment ?? "") else { return }
         Task { await planner.rate(id, stars: nil, comment: text) }
+    }
+}
+
+/// The scanned pages of a hand-written recipe, swiped through one at a time.
+struct ScanPages: View {
+    let pages: [String]
+    let name: String
+    @State private var page = 0
+    var body: some View {
+        TabView(selection: $page) {
+            ForEach(Array(pages.enumerated()), id: \.offset) { i, src in
+                AsyncImage(url: URL(string: src, relativeTo: Config.site)?.absoluteURL) { phase in
+                    if let img = phase.image { img.resizable().scaledToFill() }
+                    else if phase.error != nil { Label("Couldn't load this page", systemImage: "photo").foregroundStyle(.secondary) }
+                    else { ProgressView() }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .tag(i)
+                .accessibilityLabel("Hand-written recipe card for \(name), page \(i + 1) of \(pages.count), written out below")
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .always))
+        .indexViewStyle(.page(backgroundDisplayMode: .always))
+        .frame(height: 260)
     }
 }
 

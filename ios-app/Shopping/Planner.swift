@@ -144,6 +144,8 @@ struct RecipeInfo: Codable, Hashable {
     var yield: String?
     /// The recipe's own notes (its Notes section, or an added recipe's notes), as Markdown so links work.
     var notes: String?
+    /// Every scanned page of a hand-written recipe, in order ("scans/evernote/lemon-bread-1.jpg").
+    var scans: [String]?
 
     /// "4 servings", "6 to 8 servings", "2 loaves"; a bare number reads as servings.
     var servings: String? {
@@ -174,7 +176,8 @@ struct RecipeInfo: Codable, Hashable {
                           steps: steps,
                           minutes: minutes(json["totalTime"] as? String),
                           yield: yieldText(json["recipeYield"]),
-                          notes: notesSection(html))
+                          notes: notesSection(html),
+                          scans: scanImages(html))
     }
     /// The page's Notes section (`<h2>Notes</h2>` then `<p class="note">` paragraphs), as Markdown.
     static func notesSection(_ html: String) -> String? {
@@ -183,6 +186,14 @@ struct RecipeInfo: Codable, Hashable {
         let section = rest.range(of: "</section>").map { rest[..<$0.lowerBound] } ?? rest
         let paras = section.matches(of: #/<p class="note">([\s\S]*?)<\/p>/#).map { markdown(String($0.1)) }.filter { !$0.isEmpty }
         return paras.isEmpty ? nil : paras.joined(separator: "\n\n")
+    }
+    /// The page's scanned pages (images under scans/ in its "scans" sections), in order, without repeats.
+    static func scanImages(_ html: String) -> [String]? {
+        var out: [String] = []
+        for sec in html.matches(of: #/<section class="scans">([\s\S]*?)<\/section>/#) {
+            for m in String(sec.1).matches(of: #/<img[^>]*\ssrc="(scans\/[^"]+)"/#) where !out.contains(String(m.1)) { out.append(String(m.1)) }
+        }
+        return out.isEmpty ? nil : out
     }
     /// Recipe-page HTML to Markdown: links kept, other tags dropped, entities decoded.
     static func markdown(_ html: String) -> String {
@@ -238,7 +249,7 @@ struct RecipeInfo: Codable, Hashable {
 /// Loads recipes.json and every recipe page once, keeping a copy on the phone
 /// so the app opens instantly; refreshed in the background once a day.
 actor Catalog {
-    private let cacheURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("recipes-cache-2.json")
+    private let cacheURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("recipes-cache-3.json")
     private struct Cache: Codable { var savedAt: Date; var info: [String: RecipeInfo] }
 
     func cached() -> [String: RecipeInfo] {

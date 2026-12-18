@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Builds "McElroy Family Dinners.app" (a native window around the live site) and installs it in /Applications.
+# Builds "No, You Pick.app" (a native window around the live site) and installs it in /Applications.
 set -e
 cd "${0:A:h}"
 # macOS icon: blue tile on Apple's macOS icon grid (icons/icon-mac-1024.png)
 SRC="../icons/icon-mac-1024.png"; [ -f "$SRC" ] || SRC="../../icons/icon-mac-1024.png"
-APP="McElroy Family Dinners.app"
+APP="No, You Pick.app"
 # Build outside Documents: iCloud adds file attributes there that break code signing.
 BUILD="${TMPDIR:-/tmp/}familydinners-build"
 OUT="$BUILD/$APP"

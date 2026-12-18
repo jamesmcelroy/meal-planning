@@ -2,7 +2,7 @@ import Cocoa
 import WebKit
 import EventKit
 
-let appName = "McElroy Family Dinners"
+let appName = "No, You Pick"
 let defaultHome = URL(string: "https://jamesmcelroy.github.io/meal-planning/")!
 
 // The page's tabs, in order.

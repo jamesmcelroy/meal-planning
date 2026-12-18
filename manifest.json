@@ -1,6 +1,6 @@
 {
-  "name": "McElroy Family Dinners",
-  "short_name": "Dinners",
+  "name": "No, You Pick",
+  "short_name": "No, You Pick",
   "description": "Rate recipes and vote on next week's dinners.",
   "start_url": "./index.html",
   "scope": "./",

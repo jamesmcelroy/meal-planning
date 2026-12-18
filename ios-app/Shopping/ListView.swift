@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// Places the Shopping tab pushes to from its More menu.
+enum ShoppingPage: Hashable { case regulars, stores }
+
+/// The Shopping tab (Figma 8, 8b, 8c): grouped by kind of food in the store's aisle order,
+/// collapsible sections, selection circles, aisle as detail text, swipe for Have It and Aisle.
 struct ListView: View {
     @Environment(AppModel.self) private var model
     @State private var aisleEntry: Entry?
@@ -8,95 +13,83 @@ struct ListView: View {
     @State private var anyListMessage: String?
     @State private var choosingList = false
     @State private var managingPantry = false
-    @State private var showRegulars = false
-    @State private var showStores = false
+    @State private var showDinners = false
+    @State private var path: [ShoppingPage] = []
+    @AppStorage("shopping.collapsed") private var collapsedText = "Usually on hand"
 
     var body: some View {
-        @Bindable var model = model
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
-                Section {
-                    Text(summary).font(.subheadline).foregroundStyle(.secondary)
-                }
                 if let e = model.errorMessage {
-                    Section { Text(e).font(.footnote).foregroundStyle(.red) }
-                }
-                if !model.dinners.isEmpty {
-                    Section {
-                        DisclosureGroup("Dinners this week (\(model.dinners.count - model.dinners.filter { model.skipped.contains($0.dateKey) }.count))") {
-                            ForEach(model.dinners) { d in
-                                Toggle(isOn: Binding(get: { !model.skipped.contains(d.dateKey) },
-                                                     set: { model.setSkipped(d, !$0) })) {
-                                    VStack(alignment: .leading) {
-                                        Text(d.recipe.name)
-                                        Text(d.dayLabel).font(.subheadline).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Section { Label(e, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red) }
                 }
                 ForEach(model.sections) { section in
-                    Section(section.title) {
+                    Section(isExpanded: expanded(section.title)) {
                         ForEach(section.entries) { e in
                             EntryRow(entry: e, onAisle: { aisleEntry = e })
                         }
+                    } header: {
+                        Text(section.title)
+                            .accessibilityHint(isCollapsed(section.title) ? "Collapsed. Double-tap to show its items." : "Double-tap to hide its items.")
                     }
                 }
                 if !model.pantryEntries.isEmpty {
-                    Section {
+                    Section(isExpanded: expanded("Usually on hand")) {
                         ForEach(model.pantryEntries) { e in
-                            HStack {
-                                VStack(alignment: .leading) {
+                            AdaptiveStack {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(e.title)
                                     Text(e.detail).font(.subheadline).foregroundStyle(.secondary)
                                 }
-                                Spacer()
-                                Button("Need It") { model.needIt(e) }.buttonStyle(.borderless)
+                                Spacer(minLength: 0)
+                                Button("Need It") { model.needIt(e) }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Need \(e.title)")
+                                    .accessibilityInputLabels(["Need It", "Need \(e.title)"])
                             }
                             .contextMenu {
                                 Button("Always Put on the List", systemImage: "pin") { model.alwaysOnList(e) }
                             }
                         }
                     } header: {
-                        Text("Pantry · usually on hand")
-                    } footer: {
-                        Text("Not on the list unless you need them. Tap Need It to add one.")
+                        Text("Usually on hand · \(model.pantryEntries.count)")
                     }
                 }
                 if model.loaded && model.toBuy.isEmpty {
                     ContentUnavailableView("Nothing to buy yet", systemImage: "cart",
-                                           description: Text("Plan dinners in Family Dinners, or add regulars."))
+                                           description: Text("Plan dinners on the Meal Plan, or add regulars."))
                 }
             }
+            .listStyle(.sidebar)
             .navigationTitle("Shopping")
+            .subtitle(summary)
             .refreshable { await model.refresh() }
-            .overlay { if !model.loaded && model.errorMessage == nil { ProgressView() } }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Picker("Store", selection: $model.chosenStoreID) {
-                            Text(model.nearbyStore.map { "Automatic (\($0.name))" } ?? "Automatic").tag(String?.none)
-                            ForEach(model.stores) { s in Text(s.name).tag(Optional(s.id)) }
-                        }
-                    } label: {
-                        Label(model.currentStore?.name ?? "No store", systemImage: "location")
-                            .labelStyle(.titleAndIcon)
-                    }
+            .overlay { if !model.loaded && model.errorMessage == nil { ProgressView("Loading the list") } }
+            .navigationDestination(for: ShoppingPage.self) { page in
+                switch page {
+                case .regulars: RegularsView()
+                case .stores: StoresView()
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Add an Item", systemImage: "plus") { adding = true }
+                        .accessibilityInputLabels(["Add", "Add an Item"])
                     Menu {
                         Button("Add an Item", systemImage: "plus") { adding = true }
                         Button("Scan a Pantry Item", systemImage: "barcode.viewfinder") { scanning = true }
-                        Button("Send to AnyList", systemImage: "square.and.arrow.up") { Task { await sendToAnyList() } }
-                        Button("Manage Pantry…", systemImage: "cabinet") { managingPantry = true }
-                        Button("Regulars…", systemImage: "basket") { showRegulars = true }
-                        Button("Stores…", systemImage: "storefront") { showStores = true }
                         Divider()
+                        Button("Regulars…", systemImage: "basket") { path.append(.regulars) }
+                        Button("Stores…", systemImage: "storefront") { path.append(.stores) }
+                        Button("Manage Pantry…", systemImage: "cabinet") { managingPantry = true }
+                        Button("Dinners on the List…", systemImage: "fork.knife") { showDinners = true }
+                        Divider()
+                        Button("Send to AnyList", systemImage: "square.and.arrow.up") { Task { await sendToAnyList() } }
                         Button("Done Shopping", systemImage: "checkmark.circle") { model.clearBought() }
                     } label: {
                         Label("More", systemImage: "ellipsis.circle")
                     }
+                    .accessibilityInputLabels(["More"])
                 }
             }
             .sheet(item: $aisleEntry) { e in
@@ -105,8 +98,7 @@ struct ListView: View {
             .sheet(isPresented: $adding) { AddItemSheet() }
             .sheet(isPresented: $scanning) { ScanSheet() }
             .sheet(isPresented: $managingPantry) { PantrySheet() }
-            .sheet(isPresented: $showRegulars) { RegularsView() }
-            .sheet(isPresented: $showStores) { StoresView() }
+            .sheet(isPresented: $showDinners) { DinnersSheet() }
             .sheet(isPresented: $choosingList) { ReminderListPicker { Task { await sendToAnyList() } } }
             .alert(anyListMessage ?? "", isPresented: Binding(get: { anyListMessage != nil }, set: { if !$0 { anyListMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -114,12 +106,23 @@ struct ListView: View {
         }
     }
 
+    private var collapsed: Set<String> { Set(collapsedText.split(separator: "|").map(String.init)) }
+    /// Sections are remembered by their kind of food ("Produce"), not the aisles in the title.
+    private func base(_ title: String) -> String { title.components(separatedBy: " · ").first ?? title }
+    private func isCollapsed(_ title: String) -> Bool { collapsed.contains(base(title)) }
+    private func expanded(_ title: String) -> Binding<Bool> {
+        Binding(get: { !isCollapsed(title) }, set: { open in
+            var c = collapsed
+            if open { c.remove(base(title)) } else { c.insert(base(title)) }
+            collapsedText = c.sorted().joined(separator: "|")
+        })
+    }
+
+    /// "Hannaford, Exit 6 Nashua · 9 items"
     private var summary: String {
-        let left = "\(model.remainingCount) of \(model.toBuy.count) left to buy."
-        if let s = model.currentStore {
-            return "At \(s.name), sorted by aisle. " + left
-        }
-        return left
+        let left = model.remainingCount
+        let items = "\(left) item\(left == 1 ? "" : "s")" + (left < model.toBuy.count ? " left" : "")
+        return [model.currentStore?.name, items].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func sendToAnyList() async {
@@ -147,43 +150,88 @@ struct EntryRow: View {
 
     var body: some View {
         let bought = model.isBought(entry.key)
-        HStack(spacing: 12) {
+        let aisle = model.aisle(of: entry.key)
+        let atStore = model.currentStore != nil
+        AdaptiveStack {
             Button { model.toggleBought(entry) } label: {
-                Image(systemName: bought ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(bought ? Color.accentColor : Color.secondary)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(bought ? "Bought" : "Not bought")
-            if let s = entry.imageURL, let url = URL(string: s) {
-                AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
-                    .frame(width: 36, height: 36)
-                    .clipShape(.rect(cornerRadius: 6, style: .continuous))
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title)
-                    .strikethrough(bought)
-                    .foregroundStyle(bought ? .secondary : .primary)
-                if !entry.detail.isEmpty {
-                    Text(entry.detail).font(.subheadline).foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Image(systemName: bought ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundStyle(bought ? Color.accentColor : Color.secondary)
+                    if let s = entry.imageURL, let url = URL(string: s) {
+                        AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                            .frame(width: 36, height: 36)
+                            .clipShape(.rect(cornerRadius: 6, style: .continuous))
+                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.title)
+                            .strikethrough(bought)
+                            .foregroundStyle(bought ? .secondary : .primary)
+                        let detail = [entry.detail, atStore && aisle == nil ? "no aisle yet" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                        if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 0)
+                    if let aisle { Text(AppModel.aisleName(aisle)).foregroundStyle(.secondary) }
                 }
+                .contentShape(Rectangle())
             }
-            Spacer()
-            if model.currentStore != nil, model.aisle(of: entry.key) == nil {
-                Button("Set Aisle", action: onAisle).buttonStyle(.borderless)
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(bought ? [.isButton, .isSelected] : .isButton)
+            .accessibilityValue(bought ? "in the cart" : "")
+            .accessibilityHint(bought ? "Double-tap to take it out of the cart." : "Double-tap to check it off.")
+            if atStore && aisle == nil {
+                Button(action: onAisle) {
+                    Image(systemName: "info.circle").font(.title3).frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Set aisle for \(entry.title)")
+                .accessibilityInputLabels(["Info", "Set aisle"])
             }
         }
         .swipeActions(edge: .trailing) {
             Button("Have It", systemImage: "house") { model.haveIt(entry) }.tint(.indigo)
-        }
-        .swipeActions(edge: .leading) {
-            if model.currentStore != nil {
-                Button("Aisle", systemImage: "signpost.right", action: onAisle).tint(.blue)
-            }
+            if atStore { Button("Aisle", systemImage: "signpost.right", action: onAisle).tint(.blue) }
         }
         .contextMenu {
-            if model.currentStore != nil { Button("Set Aisle", systemImage: "signpost.right", action: onAisle) }
             Button("We Have It", systemImage: "house") { model.haveIt(entry) }
+            if atStore { Button("Set Aisle…", systemImage: "signpost.right", action: onAisle) }
+        }
+        .accessibilityActions {
+            Button("We Have It") { model.haveIt(entry) }
+            if atStore { Button("Set Aisle") { onAisle() } }
+        }
+    }
+}
+
+/// Which of the week's dinners go on the list (moved here from the top of the list).
+struct DinnersSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(model.dinners) { d in
+                        Toggle(isOn: Binding(get: { !model.skipped.contains(d.dateKey) }, set: { model.setSkipped(d, !$0) })) {
+                            VStack(alignment: .leading) {
+                                Text(d.recipe.name)
+                                Text(d.dayLabel).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("Turn a dinner off to leave its ingredients off the list, such as when you already have them.")
+                }
+                if model.dinners.isEmpty {
+                    ContentUnavailableView("No dinners planned", systemImage: "fork.knife",
+                                           description: Text("Dinners on the Meal Plan for the next 7 days show up here."))
+                }
+            }
+            .navigationTitle("Dinners on the List")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }

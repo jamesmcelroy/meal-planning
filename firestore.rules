@@ -195,6 +195,16 @@ service cloud.firestore {
                     && request.resource.data.name.size() > 0
                     && request.resource.data.name.size() <= 120
                     && request.resource.data.household == myHousehold();
+      // A household can change a recipe it added (the iPhone app's Edit), keeping who added it.
+      allow update: if isAnyone()
+                    && resource.data.household == myHousehold()
+                    && request.resource.data.keys().hasOnly(['name', 'category', 'minutes', 'url', 'notes',
+                                                             'ingredients', 'steps', 'addedBy', 'household', 'addedAt'])
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() > 0
+                    && request.resource.data.name.size() <= 120
+                    && request.resource.data.household == resource.data.household
+                    && request.resource.data.addedBy == resource.data.addedBy;
       allow delete: if isAnyone() && resource.data.household == myHousehold();
     }
 

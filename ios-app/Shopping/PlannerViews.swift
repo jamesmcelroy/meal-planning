@@ -36,7 +36,7 @@ struct PersonMenu: View {
     var body: some View {
         @Bindable var planner = planner
         Menu {
-            Picker("I'm", selection: Binding(get: { planner.currentUser ?? "" }, set: { planner.currentUser = $0 })) {
+            Picker("I'm \(planner.currentUser ?? "…")", selection: Binding(get: { planner.currentUser ?? "" }, set: { planner.currentUser = $0 })) {
                 ForEach(planner.members, id: \.self) { Text($0).tag($0) }
             }
             Divider()
@@ -47,8 +47,10 @@ struct PersonMenu: View {
             Divider()
             Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { Task { await model.signOut() } }
         } label: {
-            Label(planner.currentUser ?? "Who's this?", systemImage: "person.crop.circle").labelStyle(.titleAndIcon)
+            Label("Account", systemImage: "person.crop.circle")
         }
+        .accessibilityValue(planner.currentUser ?? "No one chosen")
+        .accessibilityInputLabels(["Account", "Person", planner.currentUser ?? "Account"])
         .sheet(isPresented: $showPeople) { NavigationStack { PeopleView() } }
         .sheet(isPresented: $showCalendars) {
             NavigationStack {
@@ -78,22 +80,69 @@ struct NamePickerView: View {
     }
 }
 
-/// Tap-to-rate stars, 44 points each.
+/// Tap-to-rate stars, 44 points each (approved custom control, Dec 17).
+/// Tap the current number again to clear. Each star is its own named button so
+/// VoiceOver and Voice Control ("Tap 4 stars") both work.
 struct StarPicker: View {
     let stars: Int
     let onPick: (Int) -> Void
+    @ScaledMetric(relativeTo: .title2) private var size: CGFloat = 44
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(1...5, id: \.self) { n in
-                Button { onPick(n) } label: {
+                Button { onPick(n == stars ? 0 : n) } label: {
                     Image(systemName: n <= stars ? "star.fill" : "star")
-                        .font(.title2).foregroundStyle(.orange).frame(width: 44, height: 44)
+                        .font(.title2).foregroundStyle(Color.star).frame(width: max(44, size), height: max(44, size))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("\(n) star\(n == 1 ? "" : "s")")
+                .accessibilityInputLabels(["\(n) star\(n == 1 ? "" : "s")", "\(n) stars"])
+                .accessibilityHint(n == stars ? "Clears your rating." : "")
                 .accessibilityAddTraits(n == stars ? .isSelected : [])
             }
         }
+    }
+}
+
+extension Color {
+    /// Star orange that keeps 3:1 contrast or better on the list background in Light Mode
+    /// (Apple's system orange is about 2.2:1 on white), and darker still with Increase Contrast.
+    static let star = Color(uiColor: UIColor { t in
+        if t.userInterfaceStyle == .dark { return t.accessibilityContrast == .high ? UIColor(red: 1, green: 0.72, blue: 0.35, alpha: 1) : .systemOrange }
+        return t.accessibilityContrast == .high ? UIColor(red: 0.60, green: 0.29, blue: 0, alpha: 1) : UIColor(red: 0.76, green: 0.37, blue: 0, alpha: 1)
+    })
+    /// Timer text: same idea as the stars.
+    static let timer = star
+}
+
+/// "★★★★☆", read aloud as "4 of 5 stars".
+struct StarsText: View {
+    let stars: Int
+    var body: some View {
+        Text(String(repeating: "★", count: stars) + String(repeating: "☆", count: 5 - stars))
+            .foregroundStyle(Color.star)
+            .accessibilityLabel("\(stars) of 5 stars")
+    }
+}
+
+/// A row that lays out side by side, or stacked at the largest text sizes so nothing is cut off.
+struct AdaptiveStack<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var type
+    var spacing: CGFloat = 12
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) { content() }
+        } else {
+            HStack(spacing: spacing) { content() }
+        }
+    }
+}
+
+extension View {
+    /// The small line under a large title (iOS 26 and later), like Mail's "Updated Just Now".
+    @ViewBuilder func subtitle(_ text: String) -> some View {
+        if #available(iOS 26.0, *) { self.navigationSubtitle(text) } else { self }
     }
 }
 
@@ -103,13 +152,14 @@ struct RecipeRow: View {
     var showCategory = false
     var subtitle: String?
     var body: some View {
-        HStack(spacing: 12) {
+        AdaptiveStack {
             Thumb(entry: entry)
             VStack(alignment: .leading, spacing: 2) {
                 Text(planner.info[entry.file]?.name ?? entry.id).foregroundStyle(.primary)
                 Text(subtitle ?? planner.meta(entry, category: showCategory)).font(.subheadline).foregroundStyle(.secondary)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -126,28 +176,21 @@ struct MealPlanView: View {
         @Bindable var planner = planner
         NavigationStack(path: $path) {
             List {
-                if let e = planner.errorMessage { Section { Text(e).font(.footnote).foregroundStyle(.red) } }
+                if let e = planner.errorMessage { Section { Label(e, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red) } }
                 Section {
-                    ForEach(planner.weekDays, id: \.self) { key in dayRow(key) }
-                } header: {
-                    HStack {
-                        Text(planner.weekStart == Day.today ? "This week" : "Week of " + Day.short(planner.weekStart))
-                        Spacer()
-                        DatePicker("Start", selection: Binding(
-                            get: { Day.date(planner.weekStart) ?? Date() },
-                            set: { planner.weekStart = Day.key($0) }),
-                                   in: (Day.date(planner.earliestStart) ?? Date())..., displayedComponents: .date)
-                            .labelsHidden()
-                            .textCase(nil)
-                        if planner.weekStart != Day.today {
-                            Button("Today") { planner.weekStart = Day.today }.textCase(nil).font(.subheadline)
-                        }
+                    DatePicker("Week starting", selection: Binding(
+                        get: { Day.date(planner.weekStart) ?? Date() },
+                        set: { planner.weekStart = Day.key($0) }),
+                               in: (Day.date(planner.earliestStart) ?? Date())..., displayedComponents: .date)
+                    if planner.weekStart != Day.today {
+                        Button("Start Today") { planner.weekStart = Day.today }
                     }
                 }
+                Section(planner.weekStart == Day.today ? "This week" : "Week of " + Day.short(planner.weekStart)) {
+                    ForEach(planner.weekDays, id: \.self) { key in dayRow(key) }
+                }
                 if let id = planner.menu[Day.today], Day.isRatingTime, let e = planner.entry(id) {
-                    Section("Rate tonight's dinner") {
-                        rateRow(e, key: Day.today)
-                    }
+                    Section("Rate tonight's dinner") { rateRow(e, key: Day.today) }
                 }
                 let recent = planner.rateableNights
                 if !recent.isEmpty {
@@ -161,17 +204,9 @@ struct MealPlanView: View {
                 if !earlier.isEmpty {
                     Section("Earlier dinners") {
                         ForEach(earlier, id: \.self) { key in
-                            if let id = planner.menu[key] {
+                            if let id = planner.menu[key], let e = planner.entry(id) {
                                 NavigationLink(value: id) {
-                                    HStack {
-                                        VStack(alignment: .leading) {
-                                            Text(planner.name(id))
-                                            Text(Day.short(key)).font(.subheadline).foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Text(planner.average(id).map { "★ " + String(format: "%.1f", $0) } ?? "Not yet rated")
-                                            .font(.subheadline).foregroundStyle(.secondary)
-                                    }
+                                    RecipeRow(entry: e, subtitle: Day.short(key) + " · " + (planner.average(id).map(PlannerModel.starsText) ?? "Not yet rated"))
                                 }
                             }
                         }
@@ -180,7 +215,7 @@ struct MealPlanView: View {
             }
             .navigationTitle("Meal Plan")
             .navigationDestination(for: String.self) { RecipeDetailView(id: $0) }
-            .toolbar { ToolbarItem(placement: .topBarLeading) { PersonMenu() } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { PersonMenu() } }
             .refreshable { await planner.refresh(full: true); cals.reload() }
             .sheet(item: Binding(get: { pickingDay.map(DayTarget.init) }, set: { pickingDay = $0?.key })) { t in
                 MealPicker(dateKey: t.key)
@@ -189,84 +224,76 @@ struct MealPlanView: View {
         }
     }
 
+    /// "Tonight · Soccer 5:30 PM", "Sat, Dec 20 · Basketball 6 PM"
+    private func dayText(_ key: String) -> String {
+        let day = key == Day.today ? "Tonight" : Day.short(key)
+        let events = (cals.events[key] ?? []).prefix(2).map { "\($0.title ?? "Event") \(CalendarService.timeText($0))" }
+        return ([day] + events).joined(separator: " · ")
+    }
+
     @ViewBuilder private func dayRow(_ key: String) -> some View {
-        let events = cals.events[key] ?? []
         if let id = planner.menu[key], let e = planner.entry(id) {
-            NavigationLink(value: id) {
-                HStack(alignment: .top, spacing: 12) {
-                    Thumb(entry: e, size: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Day.label(key)).font(.footnote).foregroundStyle(key == Day.today ? Color.accentColor : .secondary)
-                        Text(planner.info[e.file]?.name ?? id)
-                        Text(planner.meta(e)).font(.subheadline).foregroundStyle(.secondary)
-                        EventLines(events: events)
+            NavigationLink(value: id) { RecipeRow(entry: e, subtitle: dayText(key)) }
+                .swipeActions {
+                    if planner.canSetMenu {
+                        Button("Remove", systemImage: "minus.circle", role: .destructive) { Task { await planner.setMenu(key, nil) } }
                     }
                 }
-            }
-            .swipeActions {
-                if planner.canSetMenu {
-                    Button("Remove", role: .destructive) { Task { await planner.setMenu(key, nil) } }
-                }
-            }
-            .contextMenu {
-                if planner.canSetMenu {
-                    Menu("Move To") {
-                        ForEach(planner.weekDays.filter { $0 != key }, id: \.self) { to in
-                            Button(Day.label(to) + (planner.menu[to].map { " (replace \(planner.name($0)))" } ?? "")) {
-                                Task { await planner.move(from: key, to: to) }
+                .contextMenu {
+                    if planner.canSetMenu {
+                        Menu("Move To") {
+                            ForEach(planner.weekDays.filter { $0 != key }, id: \.self) { to in
+                                Button(Day.label(to) + (planner.menu[to].map { " (replaces \(planner.name($0)))" } ?? "")) {
+                                    Task { await planner.move(from: key, to: to) }
+                                }
                             }
                         }
+                        Button("Change Dinner…", systemImage: "arrow.triangle.2.circlepath") { pickingDay = key }
+                        Button("Remove from This Day", systemImage: "minus.circle", role: .destructive) { Task { await planner.setMenu(key, nil) } }
                     }
-                    Button("Change Dinner…", systemImage: "arrow.triangle.2.circlepath") { pickingDay = key }
-                    Button("Remove from This Day", systemImage: "minus.circle", role: .destructive) { Task { await planner.setMenu(key, nil) } }
                 }
-            }
-        } else {
-            HStack(alignment: .top, spacing: 12) {
-                Color.clear.frame(width: 44, height: 1)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Day.label(key)).font(.footnote).foregroundStyle(key == Day.today ? Color.accentColor : .secondary)
+                .accessibilityActions {
                     if planner.canSetMenu {
-                        Button("Add Dinner…") { pickingDay = key }.buttonStyle(.borderless)
-                    } else {
-                        Text("Not set").foregroundStyle(.secondary)
+                        Button("Change Dinner") { pickingDay = key }
+                        Button("Remove from This Day") { Task { await planner.setMenu(key, nil) } }
                     }
-                    EventLines(events: events)
+                }
+        } else {
+            AdaptiveStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Day.short(key))
+                    let events = dayText(key).components(separatedBy: " · ").dropFirst()
+                    if !events.isEmpty { Text(events.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary) }
+                    if !planner.canSetMenu { Text("No dinner planned").font(.subheadline).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 0)
+                if planner.canSetMenu {
+                    Button("Add") { pickingDay = key }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Add dinner for \(Day.short(key))")
+                        .accessibilityInputLabels(["Add", "Add \(Day.short(key))"])
                 }
             }
         }
     }
 
     private func rateRow(_ e: RecipeEntry, key: String) -> some View {
-        Button { rating = RateTarget(id: e.id, dateKey: key) } label: {
-            HStack(spacing: 12) {
-                Thumb(entry: e, size: 44)
-                VStack(alignment: .leading) {
-                    Text(planner.info[e.file]?.name ?? e.id).foregroundStyle(.primary)
-                    Text(Day.short(key)).font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
-                let s = planner.mine(e.id)?.stars ?? 0
-                Text(String(repeating: "★", count: s) + String(repeating: "☆", count: 5 - s)).foregroundStyle(.orange)
+        AdaptiveStack {
+            Thumb(entry: e, size: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(planner.info[e.file]?.name ?? e.id)
+                Text(Day.short(key)).font(.subheadline).foregroundStyle(.secondary)
             }
+            Spacer(minLength: 0)
+            Button("Rate") { rating = RateTarget(id: e.id, dateKey: key) }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Rate \(planner.info[e.file]?.name ?? e.id)")
+                .accessibilityInputLabels(["Rate", "Rate \(planner.info[e.file]?.name ?? e.id)"])
         }
     }
 }
 
 struct DayTarget: Identifiable { let key: String; var id: String { key } }
-
-struct EventLines: View {
-    let events: [EKEvent]
-    var body: some View {
-        ForEach(events.prefix(3), id: \.eventIdentifier) { e in
-            HStack(spacing: 6) {
-                Circle().fill(Color(cgColor: e.calendar.cgColor)).frame(width: 8, height: 8)
-                Text("\(e.title ?? "Event") · \(CalendarService.timeText(e))").font(.footnote).foregroundStyle(.secondary)
-            }
-        }
-        if events.count > 3 { Text("+\(events.count - 3) more").font(.footnote).foregroundStyle(.secondary) }
-    }
-}
 
 /// Searchable list of dinners to put on a day: Up next first.
 struct MealPicker: View {
@@ -281,7 +308,7 @@ struct MealPicker: View {
                 if search.isEmpty && !planner.upNext.isEmpty {
                     Section("Up next") { ForEach(planner.upNext) { row($0) } }
                 }
-                Section(search.isEmpty ? "Cooked & rated" : "Matches") { ForEach(results) { row($0) } }
+                Section(search.isEmpty ? "Cooked and rated" : "Matches") { ForEach(results) { row($0) } }
             }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes")
             .navigationTitle(Day.label(dateKey))
@@ -310,33 +337,28 @@ struct VoteView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Text("Vote for what you'd like this week. Your votes help pick the menu.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                if let e = planner.errorMessage { Section { Text(e).font(.footnote).foregroundStyle(.red) } }
+                if let e = planner.errorMessage { Section { Label(e, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red) } }
                 if !planner.catalogLoaded && planner.info.isEmpty {
                     Section { HStack { ProgressView(); Text("Loading recipes…").foregroundStyle(.secondary) } }
                 }
                 ForEach(RecipeCategory.all, id: \.value) { cat in
                     let (visible, canSwap) = visibleRecipes(cat.value)
                     if !visible.isEmpty {
-                        Section {
+                        Section(cat.label) {
                             ForEach(visible) { e in VoteRow(entry: e) }
                             if canSwap {
-                                Button { page[cat.value, default: 0] += 1 } label: {
-                                    Label("Show 5 Others", systemImage: "arrow.clockwise")
-                                }
+                                Button("Show 5 Others") { page[cat.value, default: 0] += 1 }
+                                    .accessibilityLabel("Show 5 other \(cat.label.lowercased()) dinners")
+                                    .accessibilityInputLabels(["Show 5 Others", "Show 5 Others \(cat.label)"])
                             }
-                        } header: {
-                            Label(cat.label, systemImage: RecipeCategory.symbols[cat.value] ?? "fork.knife")
                         }
                     }
                 }
             }
             .navigationTitle("Vote")
+            .subtitle("Week of " + Day.short(Day.mondayKey()) + " · tap the thumbs-up to vote")
             .navigationDestination(for: String.self) { RecipeDetailView(id: $0) }
-            .toolbar { ToolbarItem(placement: .topBarLeading) { PersonMenu() } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { PersonMenu() } }
             .refreshable { await planner.refresh(full: true) }
         }
     }
@@ -367,28 +389,29 @@ struct VoteRow: View {
     var body: some View {
         let names = planner.votes[entry.id] ?? []
         let mine = planner.currentUser.map(names.contains) ?? false
-        HStack(spacing: 12) {
+        let name = planner.info[entry.file]?.name ?? entry.id
+        AdaptiveStack {
             NavigationLink(value: entry.id) {
-                HStack(spacing: 12) {
+                AdaptiveStack {
                     Thumb(entry: entry)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(planner.info[entry.file]?.name ?? entry.id)
-                        Text(planner.meta(entry)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(name)
+                        Text(names.isEmpty ? "No votes yet" : "\(names.count) vote\(names.count == 1 ? "" : "s") · " + names.joined(separator: ", "))
+                            .font(.subheadline).foregroundStyle(.secondary)
                         let others = [planner.otherAverageText(entry.id), planner.otherVotesText(entry.id)].filter { !$0.isEmpty }.joined(separator: " · ")
-                        if !others.isEmpty { Text(others).font(.footnote).foregroundStyle(.indigo) }
-                        if !names.isEmpty { Text(names.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary) }
+                        if !others.isEmpty { Text(others).font(.footnote).foregroundStyle(.secondary) }
                     }
                 }
+                .accessibilityElement(children: .combine)
             }
-            VStack(spacing: 0) {
-                Button { Task { await planner.toggleVote(entry.id) } } label: {
-                    Image(systemName: mine ? "checkmark.circle.fill" : "plus.circle")
-                        .font(.title).frame(width: 44, height: 44)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(mine ? "Remove your vote" : "Vote for this")
-                Text("\(names.count)").font(.footnote).foregroundStyle(.secondary).accessibilityLabel("\(names.count) votes")
+            Button { Task { await planner.toggleVote(entry.id) } } label: {
+                Image(systemName: mine ? "hand.thumbsup.fill" : "hand.thumbsup")
+                    .font(.title2).frame(minWidth: 44, minHeight: 44)
             }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(mine ? "Remove your vote for \(name)" : "Vote for \(name)")
+            .accessibilityInputLabels(mine ? ["Unvote", "Remove vote \(name)"] : ["Vote", "Vote \(name)"])
+            .accessibilityAddTraits(mine ? .isSelected : [])
         }
     }
 }
@@ -398,64 +421,63 @@ struct VoteRow: View {
 struct RecipesView: View {
     @Environment(PlannerModel.self) private var planner
     @State private var search = ""
-    @State private var category = ""
-    @State private var temp = ""
-    @State private var status = ""
-    @State private var tag = ""
-    @State private var sort = "rating"
+    @AppStorage("recipes.category") private var category = ""
+    @AppStorage("recipes.temp") private var temp = ""
+    @AppStorage("recipes.status") private var status = ""
+    @AppStorage("recipes.tag") private var tag = ""
+    @AppStorage("recipes.sort") private var sort = "name"
     @State private var adding = false
 
+    static let sorts = [("name", "Name"), ("rating", "Highest Rated"), ("recent", "Recently Added")]
+
     var body: some View {
+        let list = results
         NavigationStack {
             List {
-                if search.isEmpty && !filtering && !planner.upNext.isEmpty {
-                    Section("Up next") {
-                        ForEach(planner.upNext) { e in
-                            NavigationLink(value: e.id) {
-                                RecipeRow(entry: e, subtitle: [RecipeCategory.label(e.category), planner.queue[e.id].map { "added by \($0.addedBy)" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                            }
-                        }
-                    }
-                }
-                let list = results
-                Section((search.isEmpty && !filtering ? "All recipes" : "Results") + " (\(list.count))") {
-                    ForEach(list) { e in NavigationLink(value: e.id) { RecipeRow(entry: e, showCategory: true) } }
+                ForEach(list) { e in NavigationLink(value: e.id) { RecipeRow(entry: e, subtitle: planner.listMeta(e)) } }
+                if list.isEmpty && planner.catalogLoaded {
+                    ContentUnavailableView.search(text: search)
                 }
             }
-            .searchable(text: $search, prompt: "Search \(planner.entries.count) recipes")
+            .searchable(text: $search, prompt: "Search")
             .navigationTitle("Recipes")
+            .subtitle("\(list.count) recipes · sorted by " + (Self.sorts.first { $0.0 == sort }?.1 ?? "Name") + (filtering ? " · filtered" : ""))
             .navigationDestination(for: String.self) { RecipeDetailView(id: $0) }
             .refreshable { await planner.refresh(full: true) }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { PersonMenu() }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
-                        Picker("Sort", selection: $sort) {
-                            Text("Highest Rated").tag("rating"); Text("Name").tag("name"); Text("Quickest to Cook").tag("quickest")
+                        Picker("Sort By", selection: $sort) {
+                            ForEach(Self.sorts, id: \.0) { Text($0.1).tag($0.0) }
                         }
-                        Picker("Category", selection: $category) {
-                            Text("All Categories").tag("")
-                            ForEach(RecipeCategory.all, id: \.value) { Text($0.label).tag($0.value) }
-                        }.pickerStyle(.menu)
-                        Picker("Hot or Cold", selection: $temp) {
-                            Text("Hot or Cold").tag("")
-                            ForEach(RecipeCategory.temps, id: \.value) { Text($0.label).tag($0.value) }
-                        }.pickerStyle(.menu)
-                        Picker("Status", selection: $status) {
-                            Text("Any Status").tag("")
-                            ForEach(RecipeCategory.statuses, id: \.value) { Text($0.label).tag($0.value) }
-                        }.pickerStyle(.menu)
-                        Picker("Style", selection: $tag) {
-                            Text("Any Style").tag("")
-                            ForEach(RecipeCategory.tags, id: \.value) { Text($0.label).tag($0.value) }
-                        }.pickerStyle(.menu)
+                        Section("Filter") {
+                            Picker("Category", selection: $category) {
+                                Text("All").tag("")
+                                ForEach(RecipeCategory.all, id: \.value) { Text($0.label).tag($0.value) }
+                            }.pickerStyle(.menu)
+                            Picker("Hot or Cold", selection: $temp) {
+                                Text("Either").tag("")
+                                ForEach(RecipeCategory.temps, id: \.value) { Text($0.label).tag($0.value) }
+                            }.pickerStyle(.menu)
+                            Picker("Status", selection: $status) {
+                                Text("Any").tag("")
+                                ForEach(RecipeCategory.statuses, id: \.value) { Text($0.label).tag($0.value) }
+                            }.pickerStyle(.menu)
+                            Picker("Style", selection: $tag) {
+                                Text("Any").tag("")
+                                ForEach(RecipeCategory.tags, id: \.value) { Text($0.label).tag($0.value) }
+                            }.pickerStyle(.menu)
+                        }
                         if filtering {
                             Button("Clear Filters", systemImage: "xmark.circle") { category = ""; temp = ""; status = ""; tag = "" }
                         }
                     } label: {
                         Label("Filter and Sort", systemImage: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     }
+                    .accessibilityValue(filtering ? "Filters on" : "")
+                    .accessibilityInputLabels(["Filter", "Sort", "Filter and Sort"])
                     Button("Add a Recipe", systemImage: "plus") { adding = true }
+                        .accessibilityInputLabels(["Add", "Add a Recipe"])
                 }
             }
             .sheet(isPresented: $adding) { AddRecipeSheet() }
@@ -481,9 +503,10 @@ struct RecipesView: View {
         }
         let name = { (e: RecipeEntry) in planner.info[e.file]?.name ?? "" }
         switch sort {
-        case "name": return list.sorted { name($0).localizedCaseInsensitiveCompare(name($1)) == .orderedAscending }
-        case "quickest": return list.sorted { (planner.info[$0.file]?.minutes ?? 99999, name($0)) < (planner.info[$1.file]?.minutes ?? 99999, name($1)) }
-        default: return list.sorted { (planner.average($0.id) ?? -1, name($1)) > (planner.average($1.id) ?? -1, name($0)) }
+        case "rating": return list.sorted { (planner.average($0.id) ?? -1, name($1)) > (planner.average($1.id) ?? -1, name($0)) }
+        // recipes.json lists newer recipes last; recipes added in an app come first, newest first.
+        case "recent": return list.sorted { ($0.order, $0.addedAt ?? "") > ($1.order, $1.addedAt ?? "") }
+        default: return list.sorted { name($0).localizedCaseInsensitiveCompare(name($1)) == .orderedAscending }
         }
     }
 }
@@ -492,12 +515,14 @@ struct RecipesView: View {
 
 struct RecipeDetailView: View {
     @Environment(PlannerModel.self) private var planner
-    @Environment(\.openURL) private var openURL
     let id: String
     @State private var note = ""
     @State private var noteLoaded = false
     @State private var confirmDay: String?
     @State private var confirmDelete = false
+    @State private var cooking = false
+    @State private var editing = false
+    @FocusState private var noteFocused: Bool
 
     var body: some View {
         let e = planner.entry(id)
@@ -507,34 +532,82 @@ struct RecipeDetailView: View {
                 Section {
                     AsyncImage(url: url) { phase in
                         if let img = phase.image { img.resizable().scaledToFill() }
-                        else if phase.error != nil { Text("No picture available").foregroundStyle(.secondary) }
+                        else if phase.error != nil { Label("No picture available", systemImage: "photo").foregroundStyle(.secondary) }
                         else { ProgressView() }
                     }
                     .frame(maxWidth: .infinity, minHeight: 200, maxHeight: 260)
                     .clipped()
                     .listRowInsets(EdgeInsets())
+                    .accessibilityLabel(photo.scan == true ? "Photo of the hand-written recipe card, written out below" : "Photo of \(r?.name ?? "the dinner")")
                 } footer: {
                     if let credit = photo.credit {
-                        if let link = photo.link, let u = URL(string: link) { Link(credit, destination: u) } else { Text(credit) }
+                        if let link = photo.link, let u = URL(string: link) { Link("Photo: " + credit, destination: u) } else { Text("Photo: " + credit) }
                     }
                 }
             }
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(r?.name ?? id).font(.title2.bold())
+                    Text(r?.name ?? id).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     if let e { Text(planner.meta(e, category: true)).foregroundStyle(.secondary) }
                     if let d = r?.shownDescription, !d.isEmpty { Text(d).padding(.top, 4) }
                 }
             }
-            Section("Your rating") {
-                let stars = planner.mine(id)?.stars ?? 0
-                StarPicker(stars: stars) { n in Task { await planner.rate(id, stars: n, comment: nil) } }
-                if stars > 0, let t = RatingScale.text[stars] { Text("\(stars)★ \(t)").font(.subheadline).foregroundStyle(.secondary) }
-                TextField("Add a note", text: $note, axis: .vertical)
-                    .lineLimit(1...5)
-                    .onSubmit(saveNote)
-                if noteLoaded && note != (planner.mine(id)?.comment ?? "") {
-                    Button("Save Note", action: saveNote)
+            if let r, !(r.ingredients.isEmpty && r.steps.isEmpty) {
+                Section {
+                    Button { cooking = true } label: {
+                        Label("Start Cooking", systemImage: "frying.pan").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                }
+            }
+            Section("You") {
+                LabeledContent("My rating") {
+                    StarPicker(stars: planner.mine(id)?.stars ?? 0) { n in Task { await planner.rate(id, stars: n, comment: nil) } }
+                }
+                if let s = planner.mine(id)?.stars, let t = RatingScale.text[s] {
+                    Text(t).font(.subheadline).foregroundStyle(.secondary)
+                }
+                LabeledContent("My note") {
+                    TextField("My note", text: $note, prompt: Text("Add a note"), axis: .vertical)
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(1...5)
+                        .focused($noteFocused)
+                        .onSubmit(saveNote)
+                }
+            }
+            Section("Plan") {
+                if planner.canSetMenu {
+                    Picker("Plan for a Day", selection: Binding(
+                        get: { planner.weekDays.first { planner.menu[$0] == id } ?? "" },
+                        set: { key in
+                            guard !key.isEmpty else { return }
+                            if let cur = planner.menu[key], cur != id { confirmDay = key } else { Task { await planner.setMenu(key, id) } }
+                        })) {
+                        Text("Choose").tag("")
+                        ForEach(planner.weekDays, id: \.self) { key in
+                            Text(Day.label(key) + (planner.menu[key].map { $0 == id ? "" : " (\(planner.name($0)))" } ?? "")).tag(key)
+                        }
+                    }
+                }
+                Toggle("Up Next", isOn: Binding(get: { planner.queue[id] != nil }, set: { _ in Task { await planner.toggleUpNext(id) } }))
+            }
+            if let r, !r.ingredients.isEmpty {
+                Section("Ingredients" + (r.servings.map { " · " + $0 } ?? "")) {
+                    ForEach(Array(r.ingredients.enumerated()), id: \.offset) { Text($0.element) }
+                }
+            }
+            if let r, !r.steps.isEmpty {
+                Section("Steps") {
+                    ForEach(Array(r.steps.enumerated()), id: \.offset) { i, s in
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let n = s.name, n != s.text { Text("\(i + 1). \(n)").font(.headline) }
+                            Text(s.name == nil || s.name == s.text ? "\(i + 1). \(s.text)" : s.text)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
                 }
             }
             let mine = planner.myRatings(id).filter { $0.0 != planner.currentUser }
@@ -543,31 +616,17 @@ struct RecipeDetailView: View {
                 Section("Ratings") {
                     ForEach(mine + others, id: \.0) { name, rating in
                         VStack(alignment: .leading, spacing: 2) {
-                            HStack {
+                            AdaptiveStack {
                                 Text(name)
                                 if !planner.members.contains(name), !planner.householdTitle(of: name).isEmpty {
-                                    Text(planner.householdTitle(of: name)).font(.footnote).foregroundStyle(.indigo)
+                                    Text(planner.householdTitle(of: name)).font(.footnote).foregroundStyle(.secondary)
                                 }
-                                Spacer()
-                                if let s = rating.stars {
-                                    Text(String(repeating: "★", count: s) + String(repeating: "☆", count: 5 - s)).foregroundStyle(.orange)
-                                }
+                                Spacer(minLength: 0)
+                                if let s = rating.stars { StarsText(stars: s) }
                             }
                             if !rating.comment.isEmpty { Text(rating.comment).font(.subheadline).foregroundStyle(.secondary) }
                         }
-                    }
-                }
-            }
-            if let r, !r.ingredients.isEmpty {
-                Section("Ingredients") { ForEach(Array(r.ingredients.enumerated()), id: \.offset) { Text($0.element) } }
-            }
-            if let r, !r.steps.isEmpty {
-                Section("Steps") {
-                    ForEach(Array(r.steps.enumerated()), id: \.offset) { i, s in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(i + 1).").foregroundStyle(.secondary).monospacedDigit()
-                            Text((s.name.map { $0 != s.text ? $0 + ". " : "" } ?? "") + s.text)
-                        }
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
@@ -576,11 +635,8 @@ struct RecipeDetailView: View {
                     if let u = e.url.flatMap(URL.init(string:)) { Link("Open the Original Recipe", destination: u) }
                     Text("Added by \(e.addedBy ?? "someone")" + (e.household == planner.household.id ? "" : " in \(e.household?.uppercased() ?? "another app")"))
                         .foregroundStyle(.secondary)
-                    if e.household == planner.household.id {
-                        Button("Delete This Recipe", role: .destructive) { confirmDelete = true }
-                    }
-                } else if let u = URL(string: e?.file ?? id, relativeTo: Config.site) {
-                    Link("Open the Full Recipe Page", destination: u.absoluteURL)
+                } else if let u = pageURL {
+                    Link("Open the Full Recipe Page", destination: u)
                 }
             }
         }
@@ -589,24 +645,20 @@ struct RecipeDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    if planner.canSetMenu {
-                        Menu("Plan for a Day") {
-                            ForEach(planner.weekDays, id: \.self) { key in
-                                Button(Day.label(key) + (planner.menu[key].map { $0 == id ? " (already set)" : " (replace \(planner.name($0)))" } ?? "")) {
-                                    if let cur = planner.menu[key], cur != id { confirmDay = key } else { Task { await planner.setMenu(key, id) } }
-                                }
-                            }
-                        }
+                    if let u = shareURL { ShareLink("Share", item: u) }
+                    if let e, e.added, e.household == planner.household.id {
+                        Button("Edit", systemImage: "pencil") { editing = true }
+                        Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
                     }
-                    Button(planner.queue[id] == nil ? "Add to Up Next" : "Remove from Up Next",
-                           systemImage: planner.queue[id] == nil ? "text.badge.plus" : "text.badge.minus") {
-                        Task { await planner.toggleUpNext(id) }
-                    }
-                } label: { Label("Plan", systemImage: "calendar.badge.plus") }
+                } label: { Label("More", systemImage: "ellipsis.circle") }
+                .accessibilityInputLabels(["More"])
             }
         }
         .onAppear { if !noteLoaded { note = planner.mine(id)?.comment ?? ""; noteLoaded = true } }
-        .onDisappear { if note != (planner.mine(id)?.comment ?? "") { saveNote() } }
+        .onChange(of: noteFocused) { _, focused in if !focused { saveNote() } }
+        .onDisappear { saveNote() }
+        .fullScreenCover(isPresented: $cooking) { CookingView(id: id) }
+        .sheet(isPresented: $editing) { if let e { AddRecipeSheet(editing: e) } }
         .alert("Replace \(confirmDay.map { Day.label($0) } ?? "")'s dinner?", isPresented: Binding(get: { confirmDay != nil }, set: { if !$0 { confirmDay = nil } })) {
             Button("Cancel", role: .cancel) {}
             Button("Replace") { if let k = confirmDay { Task { await planner.setMenu(k, id) } } }
@@ -618,8 +670,16 @@ struct RecipeDetailView: View {
         }
     }
 
+    private var pageURL: URL? {
+        guard let e = planner.entry(id), !e.added else { return nil }
+        return URL(string: e.file, relativeTo: Config.site)?.absoluteURL
+    }
+    private var shareURL: URL? { pageURL ?? planner.entry(id)?.url.flatMap(URL.init(string:)) }
+
     private func saveNote() {
+        guard noteLoaded else { return }
         let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text != (planner.mine(id)?.comment ?? "") else { return }
         Task { await planner.rate(id, stars: nil, comment: text) }
     }
 }
@@ -639,28 +699,26 @@ struct RateSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(planner.name(target.id)).font(.title3.bold())
-                        Text("\(Day.short(target.dateKey)) · rating as \(planner.currentUser ?? "")").foregroundStyle(.secondary)
-                    }
+                    LabeledContent("Rating") { StarPicker(stars: stars) { stars = $0 } }
+                    Text(stars > 0 ? (RatingScale.text[stars] ?? "") : "Tap a star to rate. Tap it again to clear.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } footer: {
+                    Text("\(Day.short(target.dateKey)) · rating as \(planner.currentUser ?? "")")
                 }
                 Section {
-                    StarPicker(stars: stars) { stars = $0 }.frame(maxWidth: .infinity)
-                    Text(stars > 0 ? "\(stars)★ \(RatingScale.text[stars] ?? "")" : "Tap the stars to rate it.").foregroundStyle(.secondary)
-                }
-                Section("Note") {
-                    TextField("What would you change next time?", text: $note, axis: .vertical).lineLimit(3...8)
+                    TextField("Note for the family (optional)", text: $note, axis: .vertical).lineLimit(2...6)
                 }
             }
-            .navigationTitle(target.dateKey == Day.today ? "Rate Tonight's Dinner" : "Rate This Dinner")
+            .navigationTitle("Rate \(planner.name(target.id))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button("Done", systemImage: "checkmark") {
                         Task { await planner.rate(target.id, stars: stars, comment: note.trimmingCharacters(in: .whitespacesAndNewlines)); dismiss() }
                     }
-                    .disabled(stars == 0)
+                    .accessibilityInputLabels(["Done", "Save"])
+                    .disabled(stars == 0 && note.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .onAppear {
@@ -677,6 +735,8 @@ struct RateSheet: View {
 struct AddRecipeSheet: View {
     @Environment(PlannerModel.self) private var planner
     @Environment(\.dismiss) private var dismiss
+    /// A recipe added in this app, to change instead of adding a new one.
+    var editing: RecipeEntry? = nil
     @State private var name = ""
     @State private var category = ""
     @State private var minutes = ""
@@ -707,13 +767,25 @@ struct AddRecipeSheet: View {
                 Section("Notes") { TextField("Optional", text: $notes, axis: .vertical).lineLimit(2...6) }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
             }
-            .navigationTitle("Add a Recipe")
+            .navigationTitle(editing == nil ? "Add a Recipe" : "Edit Recipe")
+            .onAppear(perform: load)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(saving) }
             }
         }
+    }
+
+    private func load() {
+        guard let id = editing?.docID, name.isEmpty, let r = planner.shared[id] else { return }
+        name = r["name"] as? String ?? ""
+        category = r["category"] as? String ?? ""
+        minutes = (r["minutes"] as? Int).map(String.init) ?? ""
+        url = r["url"] as? String ?? ""
+        ingredients = (r["ingredients"] as? [String] ?? []).joined(separator: "\n")
+        steps = (r["steps"] as? [String] ?? []).joined(separator: "\n")
+        notes = r["notes"] as? String ?? ""
     }
 
     private func save() {
@@ -725,7 +797,7 @@ struct AddRecipeSheet: View {
         saving = true
         Task {
             if await planner.addRecipe(name: String(n.prefix(120)), category: category, minutes: Int(minutes), url: u,
-                                       ingredients: ingredients, steps: steps, notes: notes) {
+                                       ingredients: ingredients, steps: steps, notes: notes, replacing: editing?.docID) {
                 dismiss()
             } else {
                 error = "Couldn't save it. Check your internet connection and try again."

@@ -62,7 +62,13 @@ extension ShoppingList {
 
 @Observable @MainActor
 final class AppModel {
-    static let regularCategories = ["Produce", "Meat and seafood", "Dairy and eggs", "Bakery", "Pantry", "Frozen", "Snacks", "Drinks", "Household", "Other"]
+    static let regularCategories = ["Produce", "Dairy and eggs", "Meat and seafood", "Bakery", "Pantry", "Frozen", "Snacks and drinks", "Household", "Other"]
+    /// Older regulars saved "Snacks" or "Drinks" before they were combined.
+    static func category(_ c: String) -> String {
+        if c == "Snacks" || c == "Drinks" { return "Snacks and drinks" }
+        return regularCategories.contains(c) ? c : "Other"
+    }
+    static let defaultShelves = ["Pantry shelf", "Spice cabinet", "Fridge door", "Freezer"]
 
     let auth = FamilyAuth()
     var db: Firestore { Firestore(auth: auth) }
@@ -81,6 +87,8 @@ final class AppModel {
     var sent: [String: String] = [:]           // item key -> when it went to AnyList
     var pantry: [String: String] = [:]         // usually have: item key -> name (shared with the Mac app)
     var always: Set<String> = []               // staples kept on the list every time (shared with the Mac app)
+    var shelves: [String] = AppModel.defaultShelves   // shelves in the house, in order (shopping/pantry shelves)
+    var shelfOf: [String: String] = [:]        // pantry item key -> shelf (shopping/pantry shelf)
     var regulars: [Regular] = []
     var stores: [Store] = []
     var aisles: [String: AisleMap] = [:]
@@ -130,10 +138,12 @@ final class AppModel {
             let p = d["shopping/pantry"] ?? [:]
             pantry = p["items"] as? [String: String] ?? [:]
             always = Set(p["always"] as? [String] ?? [])
+            if let sh = p["shelves"] as? [String], !sh.isEmpty { shelves = sh }
+            shelfOf = p["shelf"] as? [String: String] ?? [:]
             let regDocs = try await regs
             regulars = regDocs.map {
                 let f = $0.fields
-                return Regular(id: $0.id, name: f["name"] as? String ?? "", category: f["category"] as? String ?? "Other",
+                return Regular(id: $0.id, name: f["name"] as? String ?? "", category: AppModel.category(f["category"] as? String ?? "Other"),
                                onList: f["onList"] as? Bool ?? false, brand: f["brand"] as? String ?? "",
                                size: f["size"] as? String ?? "", imageURL: f["imageURL"] as? String, barcode: f["barcode"] as? String)
             }.filter { !$0.name.isEmpty }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -224,6 +234,12 @@ final class AppModel {
                 out.append(Entry(key: r.key, title: r.title, detail: "Regular", regularID: r.id, isRecipe: false, imageURL: r.imageURL))
             }
         }
+        // Usually-have items put on this list (from a shelf check or Need It) that no dinner needs this week.
+        for key in staplesOn where index[key] == nil {
+            guard let name = pantry[key] else { continue }
+            index[key] = out.count
+            out.append(Entry(key: key, title: name, detail: "From the pantry", regularID: nil, isRecipe: false))
+        }
         return out
     }
 
@@ -234,23 +250,41 @@ final class AppModel {
 
     var remainingCount: Int { toBuy.filter { !isBought($0.key) }.count }
 
-    /// At a store: by aisle. Elsewhere: dinners, then regulars.
+    /// Grouped by kind of food (Produce, Dairy and eggs…). At a store, the groups follow the
+    /// store's walking order, each item shows its aisle, and the header shows the aisles it spans:
+    /// "Produce · Aisle 1", "Pantry · Aisles 5 to 8", "Meat and seafood · Back wall".
     var sections: [ListSection] {
         let items = toBuy
-        guard let store = currentStore else {
-            let recipe = items.filter(\.isRecipe), other = items.filter { !$0.isRecipe }
-            return [ListSection(title: "For dinners", entries: recipe), ListSection(title: "Regulars", entries: other)].filter { !$0.entries.isEmpty }
+        let map = currentStore.flatMap { aisles[$0.id] }
+        let groups = Dictionary(grouping: items) { e in
+            e.regularID.flatMap { id in regulars.first { $0.id == id }?.category } ?? ShoppingCategory.of(e.key)
         }
-        let map = aisles[store.id] ?? AisleMap()
-        let groups = Dictionary(grouping: items) { map.items[$0.key] }
-        return groups.keys.sorted { Self.aisleOrder($0) < Self.aisleOrder($1) }.map { aisle in
-            ListSection(title: Self.aisleTitle(aisle, sign: aisle.flatMap { map.signs[$0] }), entries: groups[aisle] ?? [])
+        func order(_ e: Entry) -> Double { Self.aisleOrder(map?.items[e.key]) }
+        var out: [(ListSection, Double)] = []
+        for (cat, entries) in groups {
+            let sorted = entries.sorted { (order($0), $0.title) < (order($1), $1.title) }
+            var title = cat
+            if map != nil {
+                let known = sorted.compactMap { map?.items[$0.key] }
+                let unique = known.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+                if unique.count == 1 { title += " · " + Self.aisleName(unique[0]) }
+                else if let first = unique.first, let last = unique.last {
+                    let bothNumbers = first.first?.isNumber == true && last.first?.isNumber == true
+                    title += bothNumbers ? " · Aisles \(first) to \(last)" : " · " + Self.aisleName(first) + " to " + Self.aisleName(last)
+                }
+            }
+            let rank = map == nil ? Double(AppModel.regularCategories.firstIndex(of: cat) ?? 99)
+                                  : (sorted.map(order).min() ?? 10_000)
+            out.append((ListSection(title: title, entries: sorted), rank))
         }
+        return out.sorted { ($0.1, $0.0.title) < ($1.1, $1.0.title) }.map(\.0)
     }
+
+    static func aisleName(_ a: String) -> String { a.first?.isNumber == true ? "Aisle " + a : a }
 
     func aisle(of key: String) -> String? { currentStore.flatMap { aisles[$0.id]?.items[key] } }
 
-    static let departments = ["Produce", "Bakery", "Deli", "Meat and seafood", "Dairy", "Frozen"]
+    static let departments = ["Produce", "Bakery", "Deli", "Meat and seafood", "Back wall", "Dairy", "Frozen"]
 
     /// Produce and the front-of-store counters first, numbered aisles in order, then dairy and frozen.
     static func aisleOrder(_ aisle: String?) -> Double {
@@ -264,6 +298,7 @@ final class AppModel {
         case "bakery": return 2
         case "deli": return 3
         case "meat and seafood", "meat", "seafood": return 4
+        case "back wall": return 800
         case "dairy": return 900
         case "frozen": return 910
         default: return 950
@@ -321,6 +356,44 @@ final class AppModel {
         }
     }
 
+    /// From a shelf check: put a usually-have item on this list without forgetting that you usually have it.
+    func addFromPantry(_ keys: [String]) {
+        var changes: [([String], Any?)] = []
+        for k in keys { staplesOn.insert(k); bought[k] = nil; changes.append((["staplesOn", k], true)); changes.append((["bought", k], nil)) }
+        Task { await save([.update("shopping/state", changes)]) }
+    }
+
+    // MARK: Shelves (where pantry items live in the house)
+
+    /// Everything kept on hand: learned items and always-on-the-list staples, by name.
+    var pantryItems: [(key: String, name: String)] {
+        var out = pantry.map { (key: $0.key, name: $0.value) }
+        for k in always where pantry[k] == nil { out.append((key: k, name: ShoppingList.capitalized(k))) }
+        return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+    func items(onShelf shelf: String?) -> [(key: String, name: String)] {
+        pantryItems.filter { item in
+            let s = shelfOf[item.key]
+            return shelf == nil ? (s == nil || !shelves.contains(s!)) : s == shelf
+        }
+    }
+    func move(_ key: String, toShelf shelf: String?) {
+        shelfOf[key] = shelf
+        Task { await save([.update("shopping/pantry", [(["shelf", key], shelf)])]) }
+    }
+    func addShelf(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, !shelves.contains(n) else { return }
+        shelves.append(n)
+        Task { await save([.update("shopping/pantry", [(["shelves"], shelves)])]) }
+    }
+    func deleteShelf(_ name: String) {
+        shelves.removeAll { $0 == name }
+        var changes: [([String], Any?)] = [(["shelves"], shelves)]
+        for (k, s) in shelfOf where s == name { shelfOf[k] = nil; changes.append((["shelf", k], nil)) }
+        Task { await save([.update("shopping/pantry", changes)]) }
+    }
+
     /// A built-in staple the family wants on every list (the Mac's "Always Put on the List").
     func alwaysOnList(_ e: Entry) {
         always.insert(e.key)
@@ -356,6 +429,10 @@ final class AppModel {
             if !e.isRecipe {
                 bought[e.key] = nil
                 writes.append(.update("shopping/state", [(["bought", e.key], nil)]))
+                if staplesOn.contains(e.key) {
+                    staplesOn.remove(e.key)
+                    writes.append(.update("shopping/state", [(["staplesOn", e.key], nil)]))
+                }
             }
         }
         Task { await save(writes) }
@@ -441,5 +518,35 @@ final class AppModel {
         let t = now
         for k in keys { sent[k] = t }
         Task { await save([.update("shopping/state", keys.map { (["sent", $0], t as Any?) })]) }
+    }
+}
+
+/// Which part of the store an item is usually in, from its name, for items that aren't regulars.
+enum ShoppingCategory {
+    static let words: [(String, [String])] = [
+        ("Produce", ["lemon", "lime", "orange", "apple", "banana", "berr", "grape", "onion", "garlic", "shallot", "potato", "carrot",
+                     "celery", "pepper", "tomato", "lettuce", "spinach", "kale", "cabbage", "broccoli", "cauliflower", "zucchini",
+                     "squash", "cucumber", "mushroom", "avocado", "cilantro", "parsley", "basil", "thyme", "rosemary", "dill",
+                     "mint", "ginger", "scallion", "green onion", "corn", "pea", "bean sprout", "asparagus", "brussel", "leek",
+                     "jalapeno", "jalapeño", "eggplant", "mango", "pineapple", "peach", "pear", "rhubarb", "herb", "arugula", "slaw"]),
+        ("Meat and seafood", ["chicken", "beef", "pork", "steak", "sausage", "bacon", "ham", "turkey", "lamb", "shrimp", "salmon",
+                              "cod", "tilapia", "fish", "scallop", "crab", "mussel", "clam", "tuna", "chorizo", "kielbasa", "prosciutto",
+                              "ground", "brisket", "rib", "halibut", "mahi"]),
+        ("Dairy and eggs", ["milk", "cream", "butter", "cheese", "egg", "yogurt", "parmesan", "mozzarella", "cheddar", "feta",
+                            "ricotta", "sour cream", "half-and-half", "buttermilk"]),
+        ("Bakery", ["bread", "bun", "roll", "tortilla", "pita", "bagel", "baguette", "naan", "croissant"]),
+        ("Frozen", ["frozen", "ice cream"]),
+        ("Snacks and drinks", ["chip", "cracker", "cookie", "juice", "soda", "wine", "beer", "coffee", "tea", "seltzer"]),
+        ("Household", ["paper towel", "foil", "plastic wrap", "soap", "detergent", "trash bag", "napkin"]),
+    ]
+    static func of(_ key: String) -> String {
+        let k = " " + key.lowercased() + " "
+        // "chicken broth" and "cream of mushroom soup" are pantry items, not meat or produce.
+        if ["broth", "stock", "soup", "sauce", "paste", "canned", "can ", "dried", "powder", "flour", "sugar", "rice", "pasta",
+            "noodle", "oil", "vinegar", "spice", "seasoning", "caper", "olive", "cumin", "paprika", "cinnamon", "oregano",
+            "salt", "black pepper", "flake", "nutmeg", "extract", "baking", "honey", "syrup", "mustard", "ketchup", "mayo",
+            "soy", " bean", "chickpea", "lentil", " oat", "cornstarch", "breadcrumb", "crumb", "panko", "coconut milk", "peanut"].contains(where: { k.contains($0) }) { return "Pantry" }
+        for (cat, list) in words where list.contains(where: { k.contains($0) }) { return cat }
+        return "Pantry"
     }
 }
